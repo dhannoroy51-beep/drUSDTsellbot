@@ -30,25 +30,27 @@ if REDIS_URL and redis is not None:
         health_check_interval=30,
         retry_on_timeout=False,
     )
+_redis_available = redis_client is not None
 
 def get_cached_setting(setting_key: str):
-    """Read a setting through a tiny Redis cache; fall back to MongoDB."""
+    """Read a setting through Redis when healthy; always fall back to MongoDB."""
+    global _redis_available
     cache_key = f"drsell:setting:{setting_key}"
-    if redis_client is not None:
+    if _redis_available:
         try:
             cached = redis_client.get(cache_key)
             if cached is not None:
                 return {"setting_key": setting_key, "setting_value": json.loads(cached)}
         except Exception:
-            log.warning("Redis cache read failed for %s; disabling Redis cache and using MongoDB", setting_key, exc_info=True)
-            redis_client = None
+            _redis_available = False
+            log.warning("Redis cache read failed; using MongoDB fallback", exc_info=True)
     row = settings_col.find_one({"setting_key": setting_key})
-    if row and redis_client is not None:
+    if row and _redis_available:
         try:
             redis_client.setex(cache_key, 2, json.dumps(row.get("setting_value")))
         except Exception:
-            log.warning("Redis cache write failed for %s; disabling Redis cache", setting_key, exc_info=True)
-            redis_client = None
+            _redis_available = False
+            log.warning("Redis cache write failed; using MongoDB only", exc_info=True)
     return row
 
 orders_col = db["sell_orders"]
@@ -63,15 +65,16 @@ withdraw_requests_col = db["sell_withdraw_requests"]
 qr_registry_col = db["sell_bangla_qr_registry"]
 
 def setup_db():
+    global _redis_available
     # Fail fast when MongoDB is unreachable; never start a bot with a broken DB connection.
     mongo_client.admin.command("ping")
-    if redis_client is not None:
+    if _redis_available:
         try:
             redis_client.ping()
             log.info("Redis cache connected")
         except Exception:
+            _redis_available = False
             log.warning("Redis unavailable; continuing with MongoDB only", exc_info=True)
-            redis_client = None
     orders_col.create_index("id", unique=True)
     orders_col.create_index([("user_id", 1), ("id", -1)])
     orders_col.create_index([("status", 1), ("created_at", 1)])
