@@ -13,6 +13,7 @@ log = logging.getLogger(__name__)
 
 MONGO_URL = os.environ.get("MONGO_URL")
 REDIS_URL = os.environ.get("REDIS_URL", "").strip()
+REDIS_TTL = 43200  # 12 ঘণ্টা
 if not MONGO_URL:
     raise RuntimeError("MONGO_URL environment variable is required; refusing to start with an unintended local database.")
 
