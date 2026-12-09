@@ -1,0 +1,148 @@
+import os
+import json
+import logging
+from pymongo import MongoClient
+
+try:
+    import redis
+except ImportError:  # Redis is optional; MongoDB remains the source of truth.
+    redis = None
+from config import DB_NAME, MIN_AMOUNT, MAX_AMOUNT
+
+log = logging.getLogger(__name__)
+
+MONGO_URL = os.environ.get("MONGO_URL")
+REDIS_URL = os.environ.get("REDIS_URL", "").strip()
+if not MONGO_URL:
+    raise RuntimeError("MONGO_URL environment variable is required; refusing to start with an unintended local database.")
+
+mongo_client = MongoClient(MONGO_URL, serverSelectionTimeoutMS=10000)
+db = mongo_client[DB_NAME]
+
+# Redis is a short-lived cache only. MongoDB remains the permanent data store.
+redis_client = None
+if REDIS_URL and redis is not None:
+    redis_client = redis.Redis.from_url(
+        REDIS_URL,
+        decode_responses=True,
+        socket_connect_timeout=0.5,
+        socket_timeout=0.5,
+        health_check_interval=30,
+        retry_on_timeout=False,
+    )
+
+def get_cached_setting(setting_key: str):
+    """Read a setting through a tiny Redis cache; fall back to MongoDB."""
+    cache_key = f"drsell:setting:{setting_key}"
+    if redis_client is not None:
+        try:
+            cached = redis_client.get(cache_key)
+            if cached is not None:
+                return {"setting_key": setting_key, "setting_value": json.loads(cached)}
+        except Exception:
+            log.warning("Redis cache read failed for %s; disabling Redis cache and using MongoDB", setting_key, exc_info=True)
+            redis_client = None
+    row = settings_col.find_one({"setting_key": setting_key})
+    if row and redis_client is not None:
+        try:
+            redis_client.setex(cache_key, 2, json.dumps(row.get("setting_value")))
+        except Exception:
+            log.warning("Redis cache write failed for %s; disabling Redis cache", setting_key, exc_info=True)
+            redis_client = None
+    return row
+
+orders_col = db["sell_orders"]
+users_col = db["sell_users"]
+settings_col = db["sell_bot_settings"]
+tickets_col = db["sell_tickets"]
+admins_col = db["sell_admins"]
+audit_logs_col = db["sell_audit_logs"]
+reviews_col = db["sell_user_reviews"]
+withdraw_requests_col = db["sell_withdraw_requests"]
+# Registry keeps 4-digit Bangla QR IDs globally unique across all QR submissions.
+qr_registry_col = db["sell_bangla_qr_registry"]
+
+def setup_db():
+    # Fail fast when MongoDB is unreachable; never start a bot with a broken DB connection.
+    mongo_client.admin.command("ping")
+    if redis_client is not None:
+        try:
+            redis_client.ping()
+            log.info("Redis cache connected")
+        except Exception:
+            log.warning("Redis unavailable; continuing with MongoDB only", exc_info=True)
+            redis_client = None
+    orders_col.create_index("id", unique=True)
+    orders_col.create_index([("user_id", 1), ("id", -1)])
+    orders_col.create_index([("status", 1), ("created_at", 1)])
+    orders_col.create_index("txid", unique=True, sparse=True)
+    orders_col.create_index("txid_normalized", unique=True, sparse=True)
+    # Prevent the exact same uploaded payment image from being reused.
+    orders_col.create_index("proof_image_hash", unique=True, sparse=True)
+    users_col.create_index("user_id", unique=True)
+    users_col.create_index([("valid_referrals", -1)])
+    settings_col.create_index("setting_key", unique=True)
+    tickets_col.create_index("ticket_id", unique=True)
+    tickets_col.create_index([("user_id", 1), ("status", 1)])
+    admins_col.create_index("admin_id", unique=True)
+    withdraw_requests_col.create_index("id", unique=True)
+    withdraw_requests_col.create_index([("user_id", 1), ("id", -1)])
+    # Registry enforces global uniqueness for every 4-digit Bangla QR ID.
+    qr_registry_col.create_index("qr_id", unique=True)
+
+    default_rates = [
+        {"min": "0.50", "max": "0.99", "rate": "115"},
+        {"min": "1.00", "max": "2.49", "rate": "120"},
+        {"min": "2.50", "max": "4.99", "rate": "124"},
+        {"min": "5.00", "max": "9.99", "rate": "126"},
+        {"min": "10.0", "max": "50.00", "rate": "127"}
+    ]
+
+    if not settings_col.find_one({"setting_key": "rate_tiers"}):
+        settings_col.insert_one({
+            "setting_key": "rate_tiers",
+            "setting_value": json.dumps(default_rates)
+        })
+        
+    if not settings_col.find_one({"setting_key": "active_payout_methods"}):
+        settings_col.insert_one({
+            "setting_key": "active_payout_methods",
+            "setting_value": json.dumps(["bKash", "Nagad", "Rocket", "Upay", "Recharge", "Bangla QR"])
+        })
+
+    else:
+        active_methods_row = settings_col.find_one({"setting_key": "active_payout_methods"})
+        try:
+            active_methods = json.loads(active_methods_row.get("setting_value", "[]"))
+            # Upgrade only the untouched legacy defaults; preserve custom admin settings.
+            if active_methods == ["bKash", "Nagad", "Recharge", "Bangla QR"]:
+                settings_col.update_one(
+                    {"setting_key": "active_payout_methods"},
+                    {"$set": {"setting_value": json.dumps(["bKash", "Nagad", "Rocket", "Upay", "Recharge", "Bangla QR"])}}
+                )
+        except Exception:
+            log.exception("Could not migrate default payout methods")
+
+    if not settings_col.find_one({"setting_key": "min_max_limits"}):
+        settings_col.insert_one({
+            "setting_key": "min_max_limits",
+            "setting_value": json.dumps({"min": str(MIN_AMOUNT), "max": str(MAX_AMOUNT)})
+        })
+
+    if not settings_col.find_one({"setting_key": "daily_amount_limit"}):
+        settings_col.insert_one({
+            "setting_key": "daily_amount_limit",
+            "setting_value": "10000"
+        })
+
+    if not settings_col.find_one({"setting_key": "ref_percentages"}):
+        settings_col.insert_one({
+            "setting_key": "ref_percentages",
+            "setting_value": json.dumps({"first_sale": "0.05", "lifetime": "0.005"})
+        })
+        
+    if not settings_col.find_one({"setting_key": "exchange_rate_bdt_usdt"}):
+        settings_col.insert_one({
+            "setting_key": "exchange_rate_bdt_usdt",
+            "setting_value": "120"
+        })
