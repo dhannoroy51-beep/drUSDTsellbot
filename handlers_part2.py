@@ -196,11 +196,11 @@ def get_active_saved_payment_methods(user_id: int):
 async def prompt_for_active_payout_number(msg, user_id: int):
     return await msg.reply_text(
         "⚠️ <b>Sell Order করার আগে গুরুত্বপূর্ণ নির্দেশনা</b>\n\n"
-        "📌 <b>Number Save করতে নিচের ধাপগুলো অনুসরণ করুন:</b>\n"
-        '১. নিচের Menu বাটন থেকে "👤 My Profile" এ ক্লিক করুন\n'
-        "২. 💳 My Payment Numbers নির্বাচন করুন।\n"
-        "৩. আপনার Payment Number Save করুন।\n"
-        "✔️ Number Save করা সম্পন্ন হলে Sell Order করতে পারবেন।",
+        "📌 <b>Number Save করতে নিচের ধাপগুলো অনুসরণ করুন:</b>\n\n"
+        "১. নিচের Menu বাটন থেকে <b>'👤 My Profile'</b> এ ক্লিক করুন\n"
+        "২. <b>'💳 My Payment Numbers'</b> নির্বাচন করুন।\n"
+        "৩. আপনার Payment Number Save করুন।\n\n"
+        "✅ Number Save করা সম্পন্ন হলে Sell Order করতে পারবেন।",
         parse_mode="HTML"
     )
 
