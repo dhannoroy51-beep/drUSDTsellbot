@@ -71,7 +71,7 @@ def generate_unique_order_id():
 def main_menu():
     return ReplyKeyboardMarkup(
         [
-            [KeyboardButton("💳 My Wallet"), KeyboardButton("💰 sell $ ৳", style="success")],
+            [KeyboardButton("💳 My Wallet"), KeyboardButton("💰 sell $ ₮", style="success")],
             [KeyboardButton("📈 Live Rates"), KeyboardButton("👤 My Profile")],
             [KeyboardButton("📦 Order History"), KeyboardButton("👥 Refer & earn")],
             [KeyboardButton("🏆 Leaderboard")],
