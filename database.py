@@ -1,6 +1,7 @@
 import os
 import json
 import logging
+import threading
 from pymongo import MongoClient
 
 try:
@@ -33,6 +34,17 @@ if REDIS_URL and redis is not None:
     )
 _redis_available = redis_client is not None
 
+def keep_redis_alive():
+    try:
+        if redis_client is not None:
+            redis_client.ping()
+    except:
+        pass
+    threading.Timer(240, keep_redis_alive).start()
+
+if redis_client is not None:
+    keep_redis_alive()
+    
 def get_cached_setting(setting_key: str):
     """Read a setting through Redis when healthy; always fall back to MongoDB."""
     global _redis_available
