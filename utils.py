@@ -71,10 +71,10 @@ def generate_unique_order_id():
 def main_menu():
     return ReplyKeyboardMarkup(
         [
-            ["💳 My Wallet", KeyboardButton("💰 sell $ ₮", style="success")],
-            ["📈 Live Rates", "👤 My Profile"],
-            ["📦 Order History", "👥 Refer & earn"],
-            ["🏆 Leaderboard"],
+            [KeyboardButton("💳 My Wallet"), KeyboardButton("💰 sell $ ৳", style="success")],
+            [KeyboardButton("📈 Live Rates"), KeyboardButton("👤 My Profile")],
+            [KeyboardButton("📦 Order History"), KeyboardButton("👥 Refer & earn")],
+            [KeyboardButton("🏆 Leaderboard")],
             [KeyboardButton("📞 Support & others")]
         ],
         resize_keyboard=True
@@ -83,15 +83,14 @@ def main_menu():
 def support_menu():
     return ReplyKeyboardMarkup(
         [
-            [KeyboardButton("✆ Support", style="danger"), "🧮 Rate Calculator"],
-            ["💸 Live Transactions", "📜 Rules & Privacy Policy"],
-            ["🔍 Track Support Ticket", "📥 Payment Methods"],
-            ["❓ Help Center (FAQ)"],
+            [KeyboardButton("📞 Support"), KeyboardButton("🧮 Rate Calculator")],
+            [KeyboardButton("💸 Live Transactions"), KeyboardButton("📜 Rules & Privacy Policy")],
+            [KeyboardButton("🔍 Track Support Ticket"), KeyboardButton("💳 Payment Methods")],
+            [KeyboardButton("❓ Help Center (FAQ)")],
             [KeyboardButton("🏠 Main Menu")]
         ],
         resize_keyboard=True
     )
-
 def get_rate_tiers():
     row = get_cached_setting("rate_tiers")
     min_amt, max_amt = get_min_max_limits()
