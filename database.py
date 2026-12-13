@@ -107,11 +107,10 @@ def setup_db():
     qr_registry_col.create_index("qr_id", unique=True)
 
     default_rates = [
-        {"min": "0.50", "max": "0.99", "rate": "115"},
-        {"min": "1.00", "max": "2.49", "rate": "120"},
-        {"min": "2.50", "max": "4.99", "rate": "124"},
-        {"min": "5.00", "max": "9.99", "rate": "126"},
-        {"min": "10.0", "max": "50.00", "rate": "127"}
+        {"min": "0.60", "max": "1.49", "rate": "120"},
+        {"min": "1.50", "max": "2.99", "rate": "124"},
+        {"min": "3.00", "max": "4.99", "rate": "126"},
+        {"min": "5.00", "max": "10.0", "rate": "128"}
     ]
 
     if not settings_col.find_one({"setting_key": "rate_tiers"}):
