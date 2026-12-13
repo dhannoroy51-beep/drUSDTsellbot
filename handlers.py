@@ -759,7 +759,7 @@ async def handle_channel_admin_callback(q, context):
             min_amt, max_amt = get_min_max_limits()
             return await context.bot.send_message(chat_id=uid,
                 text=(
-                    f"🇧🇩 <b>Welcome to DR Sell Bot</b>\n\n"
+                    f"<b>Welcome to ⒹⓇ sell bot -এ</b>\n\n"
                     "👋 <b>আমাদের প্ল্যাটফর্মে আপনাকে স্বাগতম!</b>\n"
                     "💎 সহজে ও নিরাপদে USDT বিক্রি করুন এবং BDT গ্রহণ করুন।\n\n"
                     "💰 <b>Transaction Limits</b>\n"
@@ -879,7 +879,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     min_amt, max_amt = get_min_max_limits()
     await update.effective_message.reply_text(
-        f"🇧🇩 <b>Welcome to DR Sell Bot</b>\n\n"
+        f"<b>Welcome to ⒹⓇ sell bot -এ</b>\n\n"
         "👋 <b>আমাদের প্ল্যাটফর্মে আপনাকে স্বাগতম!</b>\n"
         "💎 সহজে ও নিরাপদে USDT বিক্রি করুন এবং BDT গ্রহণ করুন।\n\n"
         "💰 <b>Transaction Limits</b>\n"
