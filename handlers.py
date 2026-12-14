@@ -2448,7 +2448,7 @@ async def _handle_callback_part1(update, context):
                 f"<b>🌐 ⒹⓇ BEP-20 Network</b>\n\n"
                 f"<b>Amount to Pay :</b> <code>{amt} USDT</code>\n"
                 f"<b>Network :</b> <b>BSC (BEP-20)</b>\n\n"
-                f"<b>Address (BEP-20):</b>\n👉 <code>{escape(str(info))}</code>\n\n"
+                f"<b>Address (BEP-20):</b>\n<blockquote>👉       <code>{escape(str(info))}</code></blockquote>\n\n"
                 f"📲 <b>কীভাবে পাঠাবেন :</b>\n"
                 f"১. Address এর উপর হালকা চাপ দিয়ে Copy করুন\n"
                 f"২. Wallet/Exchange এর Send/withdraw Option এ যান\n"
