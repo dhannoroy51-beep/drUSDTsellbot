@@ -1,45 +1,100 @@
-# handlers.py
+"""Telegram bot handlers for DR Sell Bot.
 
-import logging
-import re
+Keep user flows, admin tools, payment processing, and callback routing organized
+in the sections below. Configuration and database details live in their own modules.
+"""
+
+# Standard library
 import asyncio
 import json
+import logging
 import os
 import random
-from io import BytesIO
+import re
+from datetime import datetime
 from decimal import Decimal, ROUND_DOWN
 from html import escape
-from datetime import datetime
-from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup, InputMediaPhoto, ReplyKeyboardRemove
-from telegram.ext import Application, CommandHandler, CallbackQueryHandler, MessageHandler, ContextTypes, filters
-from flask import Flask
+from io import BytesIO
 from threading import Thread
 
+# Third-party packages
+from flask import Flask
+from telegram import (
+    Update,
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    InputMediaPhoto,
+    ReplyKeyboardRemove,
+)
+from telegram.ext import (
+    Application,
+    CommandHandler,
+    CallbackQueryHandler,
+    MessageHandler,
+    ContextTypes,
+    filters,
+)
+
+# Project configuration
 from config import (
-    BOT_TOKEN, ADMIN_ID, RECEIVING_ADDRESSES, BYBIT_PAY_LINKS, BOT_USERNAME,
-    CHANNEL_ID, CHANNEL_INVITE_LINK, FAQ_HOW_TO_SEND_LINK, FAQ_HOW_BOT_WORKS_LINK,
-    FAQ_PAYMENT_TIME_LINK, FAQ_HOW_TO_SELL_LINK, FAQ_PAYMENT_PROOF_LINK, PRIVACY_POLICY_URL,
-    PHOTO_SELL_USDT, PHOTO_ORDER_SUCCESSFULLY_SUBMITTED, PHOTO_ORDER_COMPLETE,
-    PHOTO_ORDER_REJECTED, PHOTO_WITHDRAW_SUBMITTED, PHOTO_WITHDRAW_PAYMENT_SENT,
-    PHOTO_MY_PROFILE, PHOTO_REFER, PHOTO_RATES, PHOTO_WALLET,
-    PHOTO_PAYMENT_ISSUE, PHOTO_ACTIVE_PAYOUT_METHODS, PHOTO_NUMBER_SUBMITTED
+    BOT_TOKEN,ADMIN_ID,RECEIVING_ADDRESSES,
+    BYBIT_PAY_LINKS,BOT_USERNAME,CHANNEL_ID,CHANNEL_INVITE_LINK,
+    FAQ_HOW_TO_SEND_LINK,FAQ_HOW_BOT_WORKS_LINK,FAQ_PAYMENT_TIME_LINK,
+    FAQ_HOW_TO_SELL_LINK,FAQ_PAYMENT_PROOF_LINK,PRIVACY_POLICY_URL,
+    PHOTO_SELL_USDT,PHOTO_ORDER_SUCCESSFULLY_SUBMITTED,PHOTO_ORDER_COMPLETE,
+    PHOTO_ORDER_REJECTED,PHOTO_WITHDRAW_SUBMITTED,PHOTO_WITHDRAW_PAYMENT_SENT,
+    PHOTO_MY_PROFILE,PHOTO_REFER,PHOTO_RATES,PHOTO_WALLET,
+    PHOTO_PAYMENT_ISSUE,PHOTO_ACTIVE_PAYOUT_METHODS,PHOTO_NUMBER_SUBMITTED,
 )
+
+# Database collections
 from database import (
-    orders_col, users_col, settings_col, tickets_col, admins_col,
-    audit_logs_col, reviews_col, withdraw_requests_col, qr_registry_col
+    orders_col,
+    users_col,
+    settings_col,
+    tickets_col,
+    admins_col,
+    audit_logs_col,
+    reviews_col,
+    withdraw_requests_col,
+    qr_registry_col,
 )
+
+# Shared utilities
 from utils import (
-    BD_TZ, get_bd_time, mask_number, log_admin_action, is_admin, is_user_banned,
-    get_min_max_limits, get_daily_limit, generate_unique_order_id, main_menu,
-    support_menu, get_rate_tiers, rates_text, get_active_payout_methods,
-    admin_menu_with_counts, permanent_admin_others_menu, network_menu,
-    create_payout_menu, create_operator_menu, round_to_nearest_ten,
-    calculate_payout, money, remove_markup, change_wallet_balance
+    BD_TZ,
+    get_bd_time,
+    mask_number,
+    log_admin_action,
+    is_admin,
+    is_user_banned,
+    get_min_max_limits,
+    get_daily_limit,
+    generate_unique_order_id,
+    main_menu,
+    support_menu,
+    get_rate_tiers,
+    rates_text,
+    get_active_payout_methods,
+    admin_menu_with_counts,
+    permanent_admin_others_menu,
+    network_menu,
+    create_payout_menu,
+    create_operator_menu,
+    round_to_nearest_ten,
+    calculate_payout,
+    money,
+    remove_markup,
+    change_wallet_balance,
 )
 
 log = logging.getLogger(__name__)
 
 
+
+# ============================================================================
+# APPLICATION / FLASK AND ADMIN HELPERS
+# ============================================================================
 async def delete_active_payment_info(context, user_id: int):
     """Delete the user's currently displayed Binance/Bybit/BEP-20 payment info."""
     ui = context.user_data.pop("active_payment_info", None)
@@ -73,6 +128,10 @@ def get_dynamic_admin_menu(user_id):
     return admin_menu_with_counts(user_id, po, pp, pw, ps)
 
 
+
+# ============================================================================
+# BANGLA QR ID MANAGEMENT
+# ============================================================================
 def generate_unique_bangla_qr_id():
     """Reserve a globally unique 4-digit ID for one Bangla QR image."""
     from pymongo.errors import DuplicateKeyError
@@ -205,6 +264,10 @@ def find_bangla_qr_record(raw_qr_id):
     return None
 
 
+
+# ============================================================================
+# ORDER COMPLETION AND PAYMENT PROCESSING
+# ============================================================================
 async def send_review_request(user_id: int, order_id: int, context: ContextTypes.DEFAULT_TYPE):
     kb = InlineKeyboardMarkup([
         [
@@ -475,6 +538,10 @@ async def process_successful_paid(oid, context, admin_user=None):
     if not is_withdraw:
         await send_review_request(o_uid, oid, context)
 
+
+# ============================================================================
+# USER PROFILE AND CALCULATOR
+# ============================================================================
 async def user_profile(update: Update, context: ContextTypes.DEFAULT_TYPE):
     u = update.effective_user
     u_data = users_col.find_one({"user_id": u.id})
@@ -528,6 +595,10 @@ async def live_calculator(update: Update, context: ContextTypes.DEFAULT_TYPE):
         reply_markup=kb
     )
 
+
+# ============================================================================
+# ADMIN REPORTS AND USER MANAGEMENT
+# ============================================================================
 async def show_admin_logs(update: Update, context: ContextTypes.DEFAULT_TYPE):
     uid = update.effective_user.id
     if not is_admin(uid):
@@ -683,6 +754,10 @@ async def leaderboard_command(update: Update, context: ContextTypes.DEFAULT_TYPE
 # =====================================
 CHANNELS_SETTING_KEY = "mandatory_channels"
 
+
+# ============================================================================
+# MANDATORY CHANNEL SUBSCRIPTION
+# ============================================================================
 def get_mandatory_channels():
     row = settings_col.find_one({"setting_key": CHANNELS_SETTING_KEY})
     if not row:
@@ -833,6 +908,10 @@ async def process_channel_admin_text(update: Update, context: ContextTypes.DEFAU
     return False
 
 
+
+# ============================================================================
+# USER COMMANDS AND BASIC BOT FLOW
+# ============================================================================
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user = update.effective_user
     if is_user_banned(user.id):
@@ -1091,6 +1170,10 @@ async def cancel_action(update: Update, context: ContextTypes.DEFAULT_TYPE):
         reply_markup=menu
     )
 
+
+# ============================================================================
+# USER ORDER HISTORY AND REFERRALS
+# ============================================================================
 async def my_orders(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user_id = update.effective_user.id
     rows = list(orders_col.find({"user_id": user_id, "type": {"$ne": "admin_add"}}).sort("id", -1).limit(25))
@@ -1197,6 +1280,10 @@ async def refer_stats(update: Update, context: ContextTypes.DEFAULT_TYPE):
         reply_markup=refer_kb
     )
 
+
+# ============================================================================
+# ADMIN ORDER, WITHDRAWAL AND SUPPORT TOOLS
+# ============================================================================
 async def show_admin_withdraw_list(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user_id = update.effective_user.id
     rows = list(withdraw_requests_col.find({"status": "pending"}).sort("id", -1).limit(50))
@@ -1490,6 +1577,10 @@ async def show_admin_support_tickets(update: Update, context: ContextTypes.DEFAU
 
     await update.effective_message.reply_text("📊 Admin Menu", reply_markup=get_dynamic_admin_menu(user_id))
 
+
+# ============================================================================
+# CALLBACK ROUTING
+# ============================================================================
 async def _handle_callback_part1(update, context):
     q = update.callback_query
     data = q.data or ''
