@@ -1514,7 +1514,7 @@ async def send_channel_gate(target, context):
         link = channel.get("invite_link") or channel.get("username_link")
         if link:
             rows.append([InlineKeyboardButton(f"📢 {channel.get('title') or 'Join Channel'}", url=link)])
-    rows.append([InlineKeyboardButton("✅ Verify Membership", callback_data="channel_verify")])
+    rows.append([InlineKeyboardButton("✅ Verify", callback_data="channel_verify")])
     text = (
         "🔒 <b>ⒹⓇ sell channel-</b>\n\n"
         "• Please join our official channel first.\n"
