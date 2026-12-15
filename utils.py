@@ -169,9 +169,10 @@ def permanent_admin_others_menu():
 
 def network_menu(amt: Decimal):
     buttons = []
-    if amt >= Decimal("1.0"):
-        buttons.append([InlineKeyboardButton("🌐 BEP-20 Network", callback_data="net:BEP-20")])
-    buttons.append([InlineKeyboardButton("🔵 Plasma Network", callback_data="net:Plasma")])
+        buttons.append([
+            InlineKeyboardButton("🌐 BEP-20 Network", callback_data="net:BEP-20"),
+            InlineKeyboardButton("🔵 Plasma Network", callback_data="net:Plasma")])
+if amt >= Decimal("1.0"):
     buttons.append([InlineKeyboardButton("🚀 Bybit Pay", callback_data="net:Bybit Pay")])
     buttons.append([InlineKeyboardButton("✕ Cancel", callback_data="cancel")])
     return InlineKeyboardMarkup(buttons)
