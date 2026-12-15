@@ -1799,6 +1799,10 @@ async def handle_text_or_photo(update: Update, context: ContextTypes.DEFAULT_TYP
                 return await msg.reply_text("❌ মিনিমাম ৫০ টাকা উইথড্র করতে হবে। সঠিক অ্যামাউন্ট লিখুন:")
         except Exception:
             return await msg.reply_text("❌ সঠিক সংখ্যা লিখুন:")
+        try:
+            await msg.delete()
+        except Exception:
+            pass
         u_data = users_col.find_one({"user_id": user.id})
         wallet_bal = Decimal(str(u_data.get("mini_wallet", "0"))) if u_data else Decimal("0")
         if wallet_bal < w_amt:
@@ -1940,6 +1944,10 @@ async def handle_text_or_photo(update: Update, context: ContextTypes.DEFAULT_TYP
                     f"❌ অ্যামাউন্ট অবশ্যই <code>{min_l}</code> থেকে <code>{max_l}</code> USDT-এর মধ্যে হতে হবে। পুনরায় সঠিক অ্যামাউন্ট লিখুন:",
                     parse_mode="HTML",
                 )
+            try:
+                await msg.delete()
+            except Exception:
+                pass
             _, rate, _ = calculate_payout(amt, "bKash")
             gross_bdt = (amt * rate).quantize(Decimal("0.01"), rounding=ROUND_DOWN)
             bdt_other_methods = max(gross_bdt - Decimal("5"), Decimal("0"))
@@ -2246,6 +2254,10 @@ async def handle_text_or_photo(update: Update, context: ContextTypes.DEFAULT_TYP
                 f"🔸USDT amount অবশ্যই <code>{min_amt_limit}</code> থেকে <code>{max_amt_limit}</code> এর মধ্যে হতে হবে।",
                 parse_mode="HTML",
             )
+        try:
+            await msg.delete()
+        except Exception:
+            pass
 
         daily_limit = get_daily_limit()
         today_date = datetime.now(BD_TZ).strftime("%Y-%m-%d")
@@ -2344,6 +2356,10 @@ async def handle_text_or_photo(update: Update, context: ContextTypes.DEFAULT_TYP
                 "উদাহরণ: <code>12345678901234567890</code>",
                 parse_mode="HTML",
             )
+        try:
+            await msg.delete()
+        except Exception:
+            pass
 
         data = context.user_data.copy()
         is_bep20 = data.get("network") == "BEP-20"
