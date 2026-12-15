@@ -1,4 +1,4 @@
-"""Primary handlers for DR Sell Bot.
+"""Primary handlers for ⒹⓇ sell bot.
 
 Contains Flask health check, QR registry helpers, payment completion & referral
 commission logic, background wallet transfer worker, user/admin commands,
@@ -164,7 +164,7 @@ def _extract_photo_file_id(raw_value: str) -> str | None:
 def _build_welcome_text(min_amt, max_amt) -> str:
     """Return the main welcome message shown on /start and after channel verification."""
     return (
-        f"🇧🇩 <b>Welcome to DR Sell Bot</b>\n\n"
+        f"🎉 <b>Welcome to ⒹⓇ sell bot 🇧🇩</b>\n\n"
         "👋 <b>আমাদের প্ল্যাটফর্মে আপনাকে স্বাগতম!</b>\n"
         "💎 সহজে ও নিরাপদে USDT বিক্রি করুন এবং BDT গ্রহণ করুন।\n\n"
         "💰 <b>Transaction Limits</b>\n"
@@ -172,13 +172,14 @@ def _build_welcome_text(min_amt, max_amt) -> str:
         f"🔹 Maximum: <code>{max_amt} USDT</code>\n\n"
         "💳 <b>Payment Fees</b>\n"
         "🔹 Recharge ব্যতীত অন্যান্য পেমেন্ট মেথডে "
-        "<b>Fee 5৳</b> (প্রতি লেনদেনের জন্য fixed)।\n\n"
+        "<b>Fee 5৳</b> (Send money fee)।\n\n"
         "🔐 <b>Security & Verification</b>\n"
-        "🔹 প্রতিটি লেনদেন নিরাপত্তার স্বার্থে ম্যানুয়ালি যাচাই করা হয়।\n"
+        "🔹 BEP-20 bot Auto Verify করে,
+        "🔹 Bybit & Binance pay তে ম্যানুয়ালি যাচাই করা হয়।\n"
         "🔹 Round Figure Amount হিসাবের কারণে "
         "<b>1৳</b> পার্থক্য হতে পারে।\n\n"
         "🆘 পেমেন্ট-সংক্রান্ত সহায়তার জন্য "
-        "<b>⚠️ Payment Support</b> অপশনটি ব্যবহার করুন।\n\n"
+        "<b>📞 Support</b> অপশনটি ব্যবহার করুন।\n\n"
         "🔰 <b>ⒹⓇ sell bot</b>\n"
         "Fast • Secure • Reliable"
     )
@@ -218,7 +219,7 @@ app_flask = Flask("")
 
 @app_flask.route("/")
 def home():
-    return "DR Sell Bot is running successfully."
+    return "ⒹⓇ sell bot is running successfully."
 
 
 def run_flask():
@@ -402,8 +403,8 @@ async def send_review_request(user_id: int, order_id: int, context: ContextTypes
         await context.bot.send_message(
             chat_id=user_id,
             text=(
-                f"🌟 <b>Your order <code>#{order_id}</code> has been completed!</b>\n\n"
-                "আপনার অভিজ্ঞতা কেমন ছিল? নিচে ১–৫ স্টার দিয়ে আমাদের সার্ভিসটি রেট করুন।"
+                f"🌟 <b>Order id <code>#{order_id}</code> has been completed!</b>\n\n"
+                "আপনার অভিজ্ঞতা কেমন ছিল?\n• নিচে ১–৫ স্টার দিয়ে আমাদের সার্ভিসটি রেট করুন।"
             ),
             parse_mode="HTML",
             reply_markup=kb,
@@ -420,7 +421,7 @@ async def auto_resolve_order_tickets(order_id_str, context: ContextTypes.DEFAULT
             await context.bot.send_message(
                 chat_id=ticket["user_id"],
                 text=(
-                    f"✅ আপনার অর্ডার (<code>#{order_id_str}</code>) সম্পর্কিত সাপোর্ট টিকিট "
+                    f"✅ আপনার ID (<code>#{order_id_str}</code>) সম্পর্কিত সাপোর্ট টিকিট "
                     f"(<code>{ticket['ticket_id']}</code>) স্বয়ংক্রিয়ভাবে সমাধান (Resolved) করা হয়েছে।"
                 ),
                 parse_mode="HTML",
@@ -613,13 +614,13 @@ async def process_successful_paid(oid, context, admin_user=None):
             payout_type = row.get("method", "Nagad").split("(")[0].strip()
             payout_num_val = row.get("number", "")
             masked_payout_num = mask_number(payout_num_val) if payout_num_val else ""
-            wallet_str = f"{payout_type} (`{masked_payout_num}`)" if masked_payout_num else payout_type
+            wallet_str = f"{payout_type} ({masked_payout_num})" if masked_payout_num else payout_type
             paid_msg = (
-                f"✅ <b>Withdraw Status Update (Payment Sent)</b>\n\n"
-                f"🏧 Withdraw ID : <code>#{row['id']}</code>\n"
+                f"✅ <b>Withdraw Status Update-</b>\n\n"
+                f"🏧 Withdraw ID : #{row['id']}\n"
                 f"💵 Amount : ৳<code>{row.get('amount', '0')}</code>\n"
                 f"💳 Method : <b>{wallet_str}</b>\n"
-                f"📌 Status : <code>Completed / Paid ✅</code>\n"
+                f"📌 Status : <b>Paid ✅</b>\n"
                 f"⏱️ Time : <i>{get_bd_time()}</i>"
             )
         else:
@@ -633,15 +634,15 @@ async def process_successful_paid(oid, context, admin_user=None):
                 wallet_str = format_order_payout(row)
             else:
                 masked_payout_num = mask_number(payout_num_val) if payout_num_val else ""
-                wallet_str = f"{payout_type} (`{masked_payout_num}`)" if masked_payout_num else payout_type
+                wallet_str = f"{payout_type} ({masked_payout_num})" if masked_payout_num else payout_type
 
             bangla_qr_id_line(row)
             paid_msg = (
-                f"✅ <b>Order Status Update (Payment Sent)</b>\n\n"
-                f"📦 ID : <code>#{row['id']}</code>\n"
+                f"✅ <b>Order Status Update-</b>\n\n"
+                f"📦 ID : #{row['id']}\n"
                 f"💵 Amount : ৳<code>{row.get('total_bdt', row.get('amount', '0'))}</code>\n"
                 f"💳 Payout : <b>{wallet_str}</b>\n"
-                f"📌 Status : <code>Completed / Paid ✅</code>\n"
+                f"📌 Status : <b>Paid ✅</b>\n"
                 f"⏱️ Time : <i>{get_bd_time()}</i>"
             )
 
@@ -657,14 +658,14 @@ async def process_successful_paid(oid, context, admin_user=None):
             await context.bot.send_photo(
                 chat_id=o_uid,
                 photo=PHOTO_WITHDRAW_PAYMENT_SENT,
-                caption=f"🏧 Withdraw ID <code>#{oid}</code>\n\n🎉 আপনার উইথড্র পেমেন্ট সফলভাবে পাঠানো হয়েছে!",
+                caption=f"<b>🏧 Withdraw ID:</b> <code>#{oid}</code>\n\n🎉 আপনার উইথড্র পেমেন্ট সফলভাবে পাঠানো হয়েছে!",
                 parse_mode="HTML",
             )
         else:
             await context.bot.send_photo(
                 chat_id=o_uid,
                 photo=PHOTO_ORDER_COMPLETE,
-                caption=f"📦 Order <code>#{oid}</code>\n\n🎉 আপনার পেমেন্ট সফলভাবে পাঠানো হয়েছে!",
+                caption=f"<b>📦 Order ID:</b> <code>#{oid}</code>\n\n🎉 আপনার পেমেন্ট সফলভাবে পাঠানো হয়েছে!",
                 parse_mode="HTML",
             )
     except Exception:
@@ -791,8 +792,8 @@ async def refer_stats(update: Update, context: ContextTypes.DEFAULT_TYPE):
     life_pct_str = f"{lifetime_ref_percent * 100:g}%"
 
     msg_text = (
-        f"👥 <b>Referral Program Dashboard</b>\n\n"
-        f"🔗 <b>Your Invite Link :</b>\n<code>https://t.me/{BOT_USERNAME}?start={u.id}</code>\n\n"
+        f"👥 <b>Referral Program-</b>\n\n"
+        f"🔗 <b>Invite Link :</b>\n<code>https://t.me/{BOT_USERNAME}?start={u.id}</code>\n\n"
         f"📊 <b>Referral Statistics :</b>\n"
         f"• <b>Successful Referrals :</b> <b>{v_refs}</b> users\n"
         f"• <b>Pending Referrals :</b> <b>{pending_refs_count}</b> users\n"
@@ -840,9 +841,9 @@ async def leaderboard_command(update: Update, context: ContextTypes.DEFAULT_TYPE
 
     eligible_sellers = sorted(eligible_sellers, key=lambda x: x["sell"], reverse=True)[:10]
 
-    sell_txt = "🏆 <b>Top Sellers — Minimum 25 USDT</b>\n\n"
+    sell_txt = "🏆 <b>Top Sellers —</b> <i>Min 25$</i>\n\n"
     if not eligible_sellers:
-        sell_txt += "<i>এখনো কোনো সেল লিডারবোর্ড ডাটা নেই।</i>"
+        sell_txt += "<i>No information available.</i>"
     else:
         for idx, item in enumerate(eligible_sellers, 1):
             name_display = escape(item["name"])
@@ -855,7 +856,7 @@ async def leaderboard_command(update: Update, context: ContextTypes.DEFAULT_TYPE
     top_referrers = list(users_col.find({"valid_referrals": {"$gt": 0}}).sort("valid_referrals", -1).limit(10))
     refer_txt = "\n\n🏆 <b>Top Referrers</b>\n\n"
     if not top_referrers:
-        refer_txt += "<i>এখনো কোনো রেফার লিডারবোর্ড ডাটা নেই।</i>"
+        refer_txt += "<i>No information available.</i>"
     else:
         for idx, u in enumerate(top_referrers, 1):
             full_name = u.get("full_name") or f"User {u.get('user_id')}"
@@ -935,11 +936,11 @@ async def info_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
 
     info_msg = (
-        "ℹ️ <b>Platform Information & Transaction Limits</b>\n\n"
+        "ℹ️ <b>🤖 bot's Live Informations-</b>\n\n"
         f"🔸 <b>USDT Limits :</b> <code>{min_amt} USDT</code> থেকে <code>{max_amt} USDT</code>\n\n"
-        "📈 <b>Current Exchange Rates</b>\n"
+        "📈 <b>Current Exchange Rates</b>\n\n"
         f"{rate_content}\n\n"
-        "📥 <b>Available Payment Methods</b>\n"
+        "📥 <b>Available Payment Methods</b>\n\n"
         f"{methods_lines}\n"
         "• পেমেন্ট-সংক্রান্ত সহায়তার জন্য Help & Support মেনু ব্যবহার করুন।"
     )
@@ -1399,9 +1400,9 @@ async def show_admin_support_tickets(update: Update, context: ContextTypes.DEFAU
         txt = (
             f"🎫 Ticket ID : <code>{r['ticket_id']}</code>\n"
             f"{order_line}"
+            f"⏱️ Time : <i>{r['created_at']}</i>\n"
             f"📌 Status : <code>{r['status']}</code>\n"
             f"💬 Problem : <b>{escape(r['details'])}</b>\n"
-            f"⏱️ Time : <i>{r['created_at']}</i>"
         )
         kb = InlineKeyboardMarkup([
             [
@@ -1507,9 +1508,9 @@ async def send_channel_gate(target, context):
             rows.append([InlineKeyboardButton(f"📢 {channel.get('title') or 'Join Channel'}", url=link)])
     rows.append([InlineKeyboardButton("✅ Verify Membership", callback_data="channel_verify")])
     text = (
-        "🔒 <b>Channel Subscription Required</b>\n\n"
-        "বটের অন্যান্য ফিচার ব্যবহার করার আগে নিচের সবগুলো Channel-এ Join করুন।\n"
-        "সবগুলোতে Join করার পর <b>Verify Membership</b> চাপুন।"
+        "🔒 <b>Channel Subscription-</b>\n\n"
+        "বটের অন্যান্য ফিচার ব্যবহার করার আগে bot -এর Official Channel-এ Join করুন।\n"
+        "Join করার পর <b>Verify Membership</b> চাপুন।"
     )
     await target.reply_text(text, parse_mode="HTML", reply_markup=InlineKeyboardMarkup(rows))
     return True
@@ -1781,7 +1782,7 @@ async def _handle_callback_part1(update, context):
             await context.bot.send_message(
                 chat_id=target_uid,
                 text=(
-                    f"📱 <b>New Payment Details Required</b>\n\n"
+                    f"📱 <b>New Payment Details-</b>\n\n"
                     f"আপনার Sell Order <code>#{oid}</code>-এর পেমেন্ট ডিটেইলস পুনরায় প্রয়োজন।\n"
                     "নিচের বাটন থেকে নতুন Payment Method নির্বাচন করে প্রয়োজনীয় তথ্য দিন।"
                 ),
@@ -2506,20 +2507,17 @@ async def _handle_callback_part1(update, context):
             if selected_network == "BEP-20":
                 proof_prompt = (
                     "🔐 <b>BEP-20 Transaction Verification</b>\n\n"
-                    "আপনার পাঠানো USDT-এর <b>Transaction ID / Hash</b> পাঠান।\n"
-                    "উদাহরণ: <code>0x...</code>\n\n"
-                    "⚠️ শুধু TxID / Hash গ্রহণ করা হবে; Order ID নয়।"
+                    "আপনার পাঠানো USDT-এর <b>Transaction ID/hash</b> পাঠান।\n"
+                    "উদাহরণ: <code>0x...</code>"
                 )
             else:
                 proof_prompt = (
                     f"🔐 <b>{escape(selected_network)} Payment Proof</b>\n\n"
                     "আপনার পেমেন্টের <b>Order ID</b> পাঠান।\n"
-                    "⚠️ শুধু Digit (0-9) ব্যবহার করুন।\n"
-                    "উদাহরণ: <code>12345678901234567890</code>\n\n"
-                    "TxID / Hash গ্রহণ করা হবে না।"
+                    "উদাহরণ: <code>12345678901234567890</code>"
                 )
             await q.message.reply_text(
-                proof_prompt + "\n\n⚠️ কোনো ছবি, Screenshot বা Document গ্রহণ করা হবে না।",
+                proof_prompt + "\n\n⚠️ কোনো Photo/Screenshot/Document গ্রহণ করা হবে না।",
                 parse_mode="HTML",
                 reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("✕ Cancel", style="danger", callback_data="cancel")]]),
             )
