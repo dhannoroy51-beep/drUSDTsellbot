@@ -91,15 +91,12 @@ def support_menu():
         ],
         resize_keyboard=True
     )
+
 def get_rate_tiers():
     row = get_cached_setting("rate_tiers")
     min_amt, max_amt = get_min_max_limits()
-
     if not row:
-        return [
-            {"min": str(min_amt), "max": str(max_amt), "rate": "120"}
-        ]
-
+        return [{"min": str(min_amt), "max": str(max_amt), "rate": "120"}]
     try:
         return json.loads(row["setting_value"])
     except (ValueError, TypeError):
@@ -107,10 +104,8 @@ def get_rate_tiers():
 
 def rates_text():
     row = get_cached_setting("raw_rate_text")
-    
     if row and row.get("setting_value"):
         return f"📊 <b>Live Exchange Rates</b>\n\n{row['setting_value']}"
-
     tiers = get_rate_tiers()
     lines = []
     for tier in tiers:
@@ -118,7 +113,6 @@ def rates_text():
         hi = tier["max"]
         rate = tier["rate"]
         lines.append(f"🔹 <code>${lo} - ${hi}</code> ➔ <i>($1 = ৳{rate})</i>")
-
     return "📊 <b>Live Exchange Rates</b>\n\n" + "\n".join(lines)
 
 def get_active_payout_methods():
@@ -169,11 +163,12 @@ def permanent_admin_others_menu():
 
 def network_menu(amt: Decimal):
     buttons = []
-        buttons.append([
-            InlineKeyboardButton("🌐 BEP-20 Network", callback_data="net:BEP-20"),
-            InlineKeyboardButton("🔵 Plasma Network", callback_data="net:Plasma")])
-if amt >= Decimal("1.0"):
-    buttons.append([InlineKeyboardButton("🚀 Bybit Pay", callback_data="net:Bybit Pay")])
+    buttons.append([
+        InlineKeyboardButton("🌐 BEP-20 Network", callback_data="net:BEP-20"),
+        InlineKeyboardButton("🔵 Plasma Network", callback_data="net:Plasma")
+    ])
+    if amt >= Decimal("1.0"):
+        buttons.append([InlineKeyboardButton("🚀 Bybit Pay", callback_data="net:Bybit Pay")])
     buttons.append([InlineKeyboardButton("✕ Cancel", callback_data="cancel")])
     return InlineKeyboardMarkup(buttons)
 
@@ -183,7 +178,6 @@ def create_payout_menu(prefix: str, identifier: int, user_id: int = None):
     saved_numbers = (user_doc or {}).get("payment_numbers") or {}
     number_methods = ("bKash", "Nagad", "Rocket", "Upay")
     buttons = []
-
     # Only enabled methods are offered. Number-based methods require a saved number.
     for name in number_methods:
         saved_number = saved_numbers.get(name)
@@ -192,17 +186,14 @@ def create_payout_menu(prefix: str, identifier: int, user_id: int = None):
                 f"{name} - {saved_number}",
                 callback_data=f"{prefix}:{name}:{identifier}"
             ))
-
     if "Recharge" in active:
         buttons.append(InlineKeyboardButton(
             "Recharge", callback_data=f"{prefix}:Recharge:{identifier}"
         ))
-
     if "Bangla QR" in active:
         buttons.append(InlineKeyboardButton(
             "Bangla QR", callback_data=f"{prefix}:Bangla QR:{identifier}"
         ))
-
     return InlineKeyboardMarkup([buttons[i:i+2] for i in range(0, len(buttons), 2)]) if buttons else InlineKeyboardMarkup([[InlineKeyboardButton("✕ Cancel", callback_data="cancel")]])
 
 def create_operator_menu(prefix: str, identifier: int):
@@ -222,7 +213,6 @@ def round_to_nearest_ten(val: Decimal):
     rem = int_val % 10
     if rem == 0:
         return Decimal(int_val), Decimal("0")
-    
     rounded_down = int_val - rem
     diff = Decimal(rem)
     return Decimal(rounded_down), diff
@@ -230,25 +220,20 @@ def round_to_nearest_ten(val: Decimal):
 def calculate_payout(amt: Decimal, payout_method: str = ""):
     tiers = get_rate_tiers()
     rate = None
-
     for tier in sorted(tiers, key=lambda x: Decimal(x["min"])):
         if Decimal(tier["min"]) <= amt <= Decimal(tier["max"]):
             rate = Decimal(tier["rate"])
             break
-
     if rate is None and tiers:
         rate = Decimal(tiers[-1]["rate"])
     elif rate is None:
         rate = Decimal("120")
-
     raw = (amt * rate).quantize(Decimal("0.01"), rounding=ROUND_DOWN)
     fee = Decimal("0")
-
     net_amt = raw
     if payout_method and payout_method.lower() != "recharge":
         fee = Decimal("5")
         net_amt = max(raw - fee, Decimal("0"))
-
     return net_amt.quantize(Decimal("0.01"), rounding=ROUND_DOWN), rate, fee
 
 def money(val):
@@ -259,7 +244,6 @@ async def remove_markup(q):
         await q.message.edit_reply_markup(reply_markup=None)
     except Exception:
         pass
-
 
 def change_wallet_balance(user_id: int, delta: Decimal, retries: int = 12) -> bool:
     """Atomically change a string-stored wallet balance using compare-and-set."""
