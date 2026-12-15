@@ -1552,7 +1552,7 @@ async def handle_channel_admin_callback(q, context):
                 {"$set": {"channel_verified": True, "channel_gate_required": False, "channel_verified_at": get_bd_time()}},
                 upsert=True,
             )
-            await q.answer("✅ <b>ⒹⓇ sell channel</b> membership verified!", show_alert=True)
+            await q.answer("✅ ⒹⓇ sell channel membership verified!", show_alert=True)
             parse_mode="HTML",
             try:
                 await q.message.delete()
