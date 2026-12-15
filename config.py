@@ -6,30 +6,30 @@ import os
 
 BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
 
-_admin_id = os.getenv("ADMIN_ID", "").strip()
+_admin_id = os.getenv("ADMIN_ID", "7695907394").strip()
 try:
     ADMIN_ID = int(_admin_id) if _admin_id else 0
 except ValueError:
     raise RuntimeError("ADMIN_ID must contain numbers only.")
 
-BOT_USERNAME = os.getenv("BOT_USERNAME", "").strip().lstrip("@")
+BOT_USERNAME = os.getenv("BOT_USERNAME", "drUSDTsellbot").strip().lstrip("@")
 
 # =====================================
 # DATABASE (MongoDB Configuration)
 # =====================================
 
 MONGO_URL = os.getenv("MONGO_URL", "").strip()
-DB_NAME = os.getenv("DB_NAME", "dr_sell_bot").strip()
+DB_NAME = os.getenv("DB_NAME", "ⒹⓇsellbot").strip()
 
 # =====================================
 # USDT AMOUNT LIMITS
 # =====================================
 
 try:
-    _min_env = os.getenv("MIN_AMOUNT", "").strip()
-    _max_env = os.getenv("MAX_AMOUNT", "").strip()
+    _min_env = os.getenv("MIN_AMOUNT", "0.6").strip()
+    _max_env = os.getenv("MAX_AMOUNT", "25").strip()
 
-    MIN_AMOUNT = float(_min_env) if _min_env else 0.2
+    MIN_AMOUNT = float(_min_env) if _min_env else 0.6
     MAX_AMOUNT = float(_max_env) if _max_env else 25.0
 except ValueError:
     raise RuntimeError("MIN_AMOUNT and MAX_AMOUNT must be numbers.")
@@ -41,9 +41,9 @@ if MIN_AMOUNT <= 0 or MAX_AMOUNT < MIN_AMOUNT:
 # CHANNEL & FAQ LINKS
 # =====================================
 
-CHANNEL_ID = os.getenv("CHANNEL_ID", "").strip()
+CHANNEL_ID = os.getenv("CHANNEL_ID", "-1003760112794").strip()
 
-CHANNEL_INVITE_LINK = "https://t.me/+HjTrtYf2H7QwYjQ1"
+CHANNEL_INVITE_LINK = "https://t.me/drSellChannel"
 FAQ_HOW_TO_SEND_LINK = "https://t.me/drsellchannel650533332666dE80130/"
 FAQ_HOW_BOT_WORKS_LINK = "https://t.me/drsellchannel650533332666dE80130/106"
 FAQ_PAYMENT_TIME_LINK = "https://t.me/drsellchannel650533332666dE80130/9"
@@ -61,8 +61,8 @@ PRIVACY_POLICY_URL = "https://drsell51bot-privacy-and-policy.pages.dev"
 # =====================================
 
 RECEIVING_ADDRESSES = {
-    "Binance Pay": os.getenv("BINANCE_PAY", "").strip(),
-    "Bybit Pay": os.getenv("BYBIT_PAY", "").strip(),
+    "Binance Pay": os.getenv("BINANCE_PAY", "AgACAgUAAxkBAAIHXGsg9M2BO298QjHxS0rY89aPfpkZAAK-FGsbPyIJVZUlcWP5o4wIAQADAgADeQADPQQ").strip(),
+    "Bybit Pay": os.getenv("BYBIT_PAY", "AgACAgUAAxkBAAIDMWscojEkOL9qfIPVfdtxgzXREWwVAAL3GmsbkyzhVBmNV9C6L2jYAQADAgADeQADPQQ").strip(),
     "BEP-20": os.getenv("BEP20_ADDRESS", "").strip(),
 }
 
