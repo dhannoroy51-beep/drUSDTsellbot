@@ -1516,9 +1516,9 @@ async def send_channel_gate(target, context):
             rows.append([InlineKeyboardButton(f"📢 {channel.get('title') or 'Join Channel'}", url=link)])
     rows.append([InlineKeyboardButton("✅ Verify Membership", callback_data="channel_verify")])
     text = (
-        "🔒 <b>Channel Subscription-</b>\n\n"
-        "বটের অন্যান্য ফিচার ব্যবহার করার আগে bot -এর Official Channel-এ Join করুন।\n"
-        "Join করার পর <b>Verify Membership</b> চাপুন।"
+        "🔒 <b>ⒹⓇ sell channel-</b>\n\n"
+        "• Please join our official channel first.\n"
+        "• Then, tap on <b>'✅ verify'</b>."
     )
     await target.reply_text(text, parse_mode="HTML", reply_markup=InlineKeyboardMarkup(rows))
     return True
@@ -1535,7 +1535,7 @@ async def channel_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     link = channel.get("invite_link") or channel.get("username_link")
     rows = [[InlineKeyboardButton("📢 Join Official Channel", url=link)]] if link else []
     return await update.effective_message.reply_text(
-        "📢 <b>Official Channel</b>\n\nবট ব্যবহার করতে শুধুমাত্র আমাদের Official Channel-এ Join করুন।",
+        "📢 <b>ⒹⓇ sell channel-</b>\n\n• Please join our official channel first.",
         parse_mode="HTML",
         reply_markup=InlineKeyboardMarkup(rows) if rows else None,
     )
@@ -1552,7 +1552,8 @@ async def handle_channel_admin_callback(q, context):
                 {"$set": {"channel_verified": True, "channel_gate_required": False, "channel_verified_at": get_bd_time()}},
                 upsert=True,
             )
-            await q.answer("✅ Official Channel membership verified!", show_alert=True)
+            await q.answer("✅ <b>ⒹⓇ sell channel</b> membership verified!", show_alert=True)
+            parse_mode="HTML",
             try:
                 await q.message.delete()
             except Exception:
