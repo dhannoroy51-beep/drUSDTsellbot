@@ -30,6 +30,8 @@ LINK_PATTERN = re.compile(
 BD_PHONE_PATTERN = re.compile(r"(?:\+?88)?01[3-9]\d{8}")
 ADMIN_SEARCH_PHONE_PATTERN = re.compile(r"01[3-9]\d{8}")
 TX_HASH_PATTERN = re.compile(r"^(?:0x)?[0-9a-fA-F]{64}$")
+# Telegram Hourglass animation shown only while a BEP-20 TXID is being verified.
+BEP20_VERIFY_ANIMATION_FILE_ID = "AAMCAQADGQEAAghdayKTmkEdhTSjAVcX98o-_y34SmYAAoACAAKhYxlEq1g_ogXCTdwBAAdtAAM9BA"
 ORDER_ID_PATTERN = re.compile(r"^[0-9]{6,}$")
 
 
@@ -105,15 +107,19 @@ async def _edit_message_paid_status(message, status_suffix: str):
 # ---------------------------------------------------------------------------
 
 def get_active_saved_payment_methods(user_id: int):
-    active = get_active_payout_methods()
-    user_doc = users_col.find_one({"user_id": user_id}, {"payment_numbers": 1})
-    saved_numbers = (user_doc or {}).get("payment_numbers") or {}
-    available = [
-        method for method in PAYMENT_NUMBER_METHODS
-        if method in active and saved_numbers.get(method)
-    ]
-    for method in ("Recharge", "Bangla QR"):
-        if method in active:
+    """Return active mobile payout methods that have a valid saved number.
+
+    Recharge and Bangla QR are intentionally excluded here: they are payout
+    choices, but they do not satisfy the mandatory saved-mobile-number gate.
+    """
+    active = {str(method).strip().casefold() for method in get_active_payout_methods()}
+    user_doc = users_col.find_one({"user_id": user_id}, {"payment_numbers": 1}) or {}
+    saved_numbers = user_doc.get("payment_numbers") or {}
+
+    available = []
+    for method in PAYMENT_NUMBER_METHODS:
+        number = re.sub(r"[\s-]", "", str(saved_numbers.get(method) or ""))
+        if method.casefold() in active and BD_PHONE_PATTERN.fullmatch(number):
             available.append(method)
     return available
 
@@ -2431,9 +2437,30 @@ async def handle_text_or_photo(update: Update, context: ContextTypes.DEFAULT_TYP
 
         # BEP-20 is fully automatic: no Pending queue and no admin action buttons.
         if is_bep20:
-            verification = await asyncio.to_thread(
-                verify_bep20_usdt, proof_text, data["amount"], data["address"]
-            )
+            # Show the user's Hourglass animation only during the live RPC check.
+            verification_animation = None
+            try:
+                verification_animation = await context.bot.send_animation(
+                    chat_id=user.id,
+                    animation=BEP20_VERIFY_ANIMATION_FILE_ID,
+                    caption="⏳ <b>BEP-20 Transaction যাচাই করা হচ্ছে...</b>\nঅনুগ্রহ করে অপেক্ষা করুন।",
+                    parse_mode="HTML",
+                )
+            except Exception:
+                # Animation delivery must never prevent transaction verification.
+                log.exception("Could not send BEP-20 verification animation to user %s", user.id)
+
+            try:
+                verification = await asyncio.to_thread(
+                    verify_bep20_usdt, proof_text, data["amount"], data["address"]
+                )
+            finally:
+                # Remove the temporary animation once verification has finished.
+                if verification_animation is not None:
+                    try:
+                        await verification_animation.delete()
+                    except Exception:
+                        log.exception("Could not remove BEP-20 verification animation for user %s", user.id)
 
             # Any inconclusive verification (including temporary RPC failure)
             # rejects this order attempt. The hash is NOT reserved as approved,
