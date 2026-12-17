@@ -81,7 +81,7 @@ def _hex_int(value, field_name):
         raise RPCUnavailable(f"RPC response-এ {field_name} সঠিক নয়।")
 
 
-def verify_bep20_usdt(tx_hash, expected_amount, receiving_address):
+def verify_polygon_usdt(tx_hash, expected_amount, receiving_address):
     """Return status verified/rejected/pending and a human-readable reason."""
     raw_hash = str(tx_hash or "").strip()
     if not HASH_RE.fullmatch(raw_hash):
@@ -165,8 +165,8 @@ def verify_bep20_usdt(tx_hash, expected_amount, receiving_address):
             "token_contract": USDT_POLYGON_CONTRACT, "chain_id": POLYGON_CHAIN_ID,
         }
     except RPCUnavailable:
-        # Final policy: any RPC/provider failure is treated as a rejected
-        # submission. Do not expose provider diagnostics to the user.
+        # Provider failures are rejected under the bot's configured policy.
+        # Do not expose provider diagnostics to the user.
         return {
             "status": "rejected",
             "reason": "Submitted informations invalid. Please try again with valid informations.",
