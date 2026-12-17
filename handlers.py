@@ -2363,15 +2363,16 @@ async def _handle_callback_part1(update, context):
             f"<b>Amount to Pay:</b> <code>{amt} USDT</code>\n"
             f"<b>Network:</b> <b>{network_label}</b>\n\n"
             f"<b>USDT Receiving Address:</b>\n<blockquote>     <code>{escape(str(info))}</code></blockquote>\n\n"
-            "📲 <b>কীভাবে পাঠাবেন:</b>\n"
-            "১. Address Copy করুন।\n"
-            "২. Wallet/Exchange-এর Send/Withdraw অপশনে যান।\n"
+            f"📲 <b>কীভাবে পাঠাবেন:</b>\n"
+            f"১. Address এর উপর হালকা চাপ দিয়ে Copy করুন।\n"
+            f"২. আপনার Wallet/Exchange-এর Send/Withdraw অপশনে যান।\n"
             f"৩. USDT নির্বাচন করে <code>{escape(net)}</code> Network/Chain নির্বাচন করুন।\n"
-            f"৪. এই Address-এ ঠিক <b>{amt} USDT</b> পাঠান।\n\n"
+            f"৪. কপি করা Address টি সঠিকভাবে পেস্ট করুন।\n"
+            f"৫. সবকিছু সঠিক থাকলে <b>{amt} USDT</b> পাঠিয়ে দিন।\n\n"
             "⚠️<b> সতর্কতা:</b>\n"
-            "• Network fee আপনাকে বহন করতে হবে।\n"
+            "• Network fee সম্পূর্ণ আপনার।\n"
             "• কম/বেশি Amount পাঠালে Verification ব্যর্থ হবে।\n\n"
-            "পাঠানো শেষ হলে নিচে ✓ Done চাপুন।"
+            "পাঠানো শেষ হলে নিচে ✓ Done বাটনে চাপুন।"
         )
 
         if q.message.photo:
