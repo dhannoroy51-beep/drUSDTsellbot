@@ -169,9 +169,9 @@ def permanent_admin_others_menu():
 
 def network_menu(amt: Decimal):
     buttons = [
-        [InlineKeyboardButton("🌐 BEP-20 (BSC)", callback_data="net:BEP-20"),
-         InlineKeyboardButton("🟣 Polygon", callback_data="net:Polygon")],
-        [InlineKeyboardButton("🔷 Aptos", callback_data="net:Aptos")],
+        [InlineKeyboardButton("🟠 BEP-20 (BSC)", callback_data="net:BEP-20"),
+         InlineKeyboardButton("🟣 Polygon PoS", callback_data="net:Polygon")],
+        [InlineKeyboardButton("⚫ Aptos", callback_data="net:Aptos")],
         [InlineKeyboardButton("✕ Cancel", callback_data="cancel")],
     ]
     return InlineKeyboardMarkup(buttons)
