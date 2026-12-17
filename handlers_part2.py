@@ -41,6 +41,36 @@ def _auto_chain_verifier(network: str):
     return {"BEP-20": verify_bep20_usdt, "Polygon": verify_polygon_usdt, "Aptos": verify_aptos_usdt}.get(network)
 
 
+def _detect_transaction_on_other_chain(current_network: str, tx_hash: str, amount, receiving_address: str):
+    """Check whether a hash missing on the selected chain exists on another supported chain.
+
+    A non-pending result from another chain proves that the hash is known there,
+    even if that chain reports wrong token/recipient/amount. Never approves it here.
+    """
+    not_found_markers = ("not found", "পাওয়া যায়নি", "পাওয়া যায়নি", "committed হয়নি", "committed হয়নি")
+    current_reason = ""
+    probes = []
+    for chain, verifier in (
+        ("BEP-20", verify_bep20_usdt),
+        ("Polygon", verify_polygon_usdt),
+        ("Aptos", verify_aptos_usdt),
+    ):
+        if chain == current_network:
+            continue
+        try:
+            result = verifier(tx_hash, amount, receiving_address) or {}
+            status = str(result.get("status", "")).lower()
+            reason = str(result.get("reason", "")).lower()
+            # A verifier's verified/rejected result means the hash was found and
+            # evaluated on that chain. Pending is only considered a miss when its
+            # reason explicitly says the transaction/hash was not found yet.
+            if status in ("verified", "rejected") and not any(m in reason for m in not_found_markers):
+                probes.append(chain)
+        except Exception:
+            log.debug("Cross-chain lookup failed for %s", chain, exc_info=True)
+    return probes[0] if probes else None
+
+
 def _format_auto_rejection_caption(order_id, reason: str, network: str | None = None) -> str:
     """Build a consistent, readable user-facing auto-verification rejection."""
     raw = str(reason or "Transaction যাচাই করা যায়নি।").strip()
@@ -59,7 +89,15 @@ def _format_auto_rejection_caption(order_id, reason: str, network: str | None = 
         "token contract", "usdt পাঠানো হয়নি", "usdt পাঠানো হয়নি",
         "official usdt", "metadata object", "অন্য token", "অন্য টোকেন",
     )
-    if any(term in low for term in not_found_terms):
+    other_chain_match = re.search(r"OTHER_CHAIN=([A-Za-z0-9 -]+)", raw)
+    if other_chain_match:
+        other_chain = escape(other_chain_match.group(1).strip())
+        selected_chain = escape(str(network or "নির্বাচিত Network"))
+        reason_lines = (
+            f"• এই Transaction Hash {other_chain} Network-এ পাওয়া গেছে।\n"
+            f"• এটি {selected_chain} Network-এর Transaction নয়।"
+        )
+    elif any(term in low for term in not_found_terms):
         reason_lines = "• এই Transaction খুঁজে পাওয়া যায় নি।"
     elif any(term in low for term in fake_token_terms):
         reason_lines = "• পাঠানো Token টি Supported USDT নয়।\n• নির্বাচিত Network-এর Official USDT Contract/Asset পাওয়া যায়নি।"
@@ -2438,7 +2476,7 @@ async def handle_text_or_photo(update: Update, context: ContextTypes.DEFAULT_TYP
         elif orders_col.find_one({"$or": [{"txid": proof_text}, {"txid_normalized": normalized_proof}]}):
             context.user_data.clear()
             return await msg.reply_text(
-                "⚠️ এই TxID / Order ID ইতোমধ্যে অন্য একটি অর্ডারে ব্যবহার করা হয়েছে।\nঅনুগ্রহ করে সঠিক ও নতুন ID পাঠান।",
+                "⚠️ এই Trx ID/Hash ইতোমধ্যে ব্যবহার করা হয়েছে।\nঅনুগ্রহ করে সঠিক ও নতুন ID পাঠান।",
                 parse_mode="HTML",
                 reply_markup=main_menu(),
             )
@@ -2478,7 +2516,7 @@ async def handle_text_or_photo(update: Update, context: ContextTypes.DEFAULT_TYP
             log.exception("Could not save sell order / duplicate proof")
             context.user_data.clear()
             return await msg.reply_text(
-                "⚠️ এই TxID / Order ID ইতোমধ্যে ব্যবহার করা হয়েছে অথবা অর্ডার সংরক্ষণে সমস্যা হয়েছে।\nঅনুগ্রহ করে নতুন ID দিয়ে আবার চেষ্টা করুন।",
+                "⚠️ এই Trx ID/Hash ইতোমধ্যে ব্যবহার করা হয়েছে।\n• অনুগ্রহ করে নতুন ID দিয়ে আবার চেষ্টা করুন।",
                 reply_markup=main_menu(),
             )
 
@@ -2514,6 +2552,21 @@ async def handle_text_or_photo(update: Update, context: ContextTypes.DEFAULT_TYP
                             await temporary_message.delete()
                         except Exception:
                             log.debug("Could not delete temporary verification message", exc_info=True)
+
+            # If the selected chain cannot find the hash, check the other
+            # supported chains so a BEP-20 hash submitted under Polygon (or vice
+            # versa, including Aptos) gets a precise, chain-specific rejection.
+            verification_reason = str(verification.get("reason", ""))
+            if any(marker in verification_reason.casefold() for marker in (
+                "not found", "পাওয়া যায়নি", "পাওয়া যায়নি", "committed হয়নি", "committed হয়নি"
+            )):
+                other_chain = await asyncio.to_thread(
+                    _detect_transaction_on_other_chain,
+                    data["network"], proof_text, data["amount"], data["address"]
+                )
+                if other_chain:
+                    verification["reason"] = f"OTHER_CHAIN={other_chain}"
+                    verification["detected_other_chain"] = other_chain
 
             # Any inconclusive verification (including temporary RPC failure)
             # rejects this order attempt. The hash is NOT reserved as approved,
@@ -2626,10 +2679,10 @@ async def handle_text_or_photo(update: Update, context: ContextTypes.DEFAULT_TYP
                 f"💰 Amount: <code>{escape(str(data['amount']))} USDT</code>\n"
                 f"💵 Total BDT: <code>৳{escape(str(data['total_bdt']))}</code>\n"
                 f"🌐 Network: <b>{ {'BEP-20': 'BEP-20 (BSC / Chain ID 56)', 'Polygon': 'Polygon PoS (Chain ID 137)', 'Aptos': 'Aptos Mainnet (Chain ID 1)'}[data['network']] }</b>\n"
-                f"🪙 Token Contract: <code>{escape(str(verification.get('token_contract', 'USDT BSC')))}</code>\n"
-                f"🔗 TxID/Hash: <code>{escape(proof_text)}</code>\n"
-                f"📤 Sender: <code>{escape(str(verification.get('from_address', 'N/A')))}</code>\n"
-                f"📥 Your Receiving Address: <code>{escape(str(data.get('address', 'N/A')))}</code>\n"
+                f"🪙 Token Contract:\n<code>{escape(str(verification.get('token_contract', 'USDT BSC')))}</code>\n"
+                f"🔗 TxID/Hash:\n<code>{escape(proof_text)}</code>\n"
+                f"📤 Sender:\n<code>{escape(str(verification.get('from_address', 'N/A')))}</code>\n"
+                f"📥 Your Receiving Address:\n<code>{escape(str(data.get('address', 'N/A')))}</code>\n"
                 f"🔢 Confirmations: <code>{escape(str(verification.get('confirmations', 'N/A')))}</code>\n"
                 f"📌 Status: <b>{admin_status}</b>\n"
                 f"💬 Reason: <b>{escape('Payment verified successfully.' if is_verified else reject_reason)}</b>\n"
@@ -2648,17 +2701,6 @@ async def handle_text_or_photo(update: Update, context: ContextTypes.DEFAULT_TYP
                     reply_markup=create_payout_menu("payout", oid, user.id),
                 )
 
-            # For invalid hash / no transfer to configured address, use the
-            # concise user-facing message requested; other mismatches retain reason.
-            if any(term in reject_reason.lower() for term in (
-                "transaction পাওয়া যায়নি", "receiving address-এ", "receiving address", "hash সঠিক নয়",
-                "confirmation পায়নি", "already approved", "approve হয়েছে",
-            )):
-                user_caption = (
-                    f"📦 Order <code>#{oid}</code>\n\n"
-                    "❌ <b>TxID/Hash সঠিক নয়।</b>\n"
-                    "সঠিক Transaction Hash দিয়ে আবার চেষ্টা করুন।"
-                )
             return await msg.reply_photo(
                 photo=PHOTO_ORDER_REJECTED,
                 caption=user_caption, parse_mode="HTML", reply_markup=main_menu(),
