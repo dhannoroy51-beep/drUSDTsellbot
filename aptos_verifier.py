@@ -70,6 +70,21 @@ def _view_primary_store(owner):
     raise AptosRPCError("Aptos primary store view ব্যর্থ: " + " | ".join(errors[-3:]))
 
 
+
+def _store_owner_and_metadata(store_address):
+    """Read Aptos FungibleStore resource to identify the owner and asset metadata."""
+    path = (
+        "/accounts/" + str(store_address).lower()
+        + "/resource/0x1::fungible_asset::FungibleStore"
+    )
+    resource = _get(path)
+    if not isinstance(resource, dict):
+        return None, None
+    data = resource.get("data") or {}
+    owner = str(data.get("owner", "")).lower()
+    metadata = str(data.get("metadata", "")).lower()
+    return owner, metadata
+
 def verify_aptos_usdt(tx_hash, expected_amount, receiving_address):
     raw_hash = str(tx_hash or "").strip()
     if not HASH_RE.fullmatch(raw_hash):
@@ -100,15 +115,39 @@ def verify_aptos_usdt(tx_hash, expected_amount, receiving_address):
         recipient = str(receiving_address).lower()
         expected_store = _view_primary_store(recipient)
         deposits = []
+        other_asset_to_recipient = False
+        inspected_stores = set()
         for event in tx.get("events", []) or []:
             event_type = str(event.get("type", "")).lower()
-            if event_type.endswith("::fungible_asset::deposit"):
-                data = event.get("data") or {}
-                store = str(data.get("store", "")).lower()
-                if store == expected_store:
-                    deposits.append(int(str(data.get("amount", "0"))))
+            if not event_type.endswith("::fungible_asset::deposit"):
+                continue
+            data = event.get("data") or {}
+            store = str(data.get("store", "")).lower()
+            if not store:
+                continue
+            if store == expected_store:
+                deposits.append(int(str(data.get("amount", "0"))))
+                continue
+            # Aptos uses a distinct FungibleStore for each asset. Inspect the
+            # store resource so a fake/other coin sent to this owner's address
+            # is reported as an unsupported token, never as USDT.
+            if store in inspected_stores:
+                continue
+            inspected_stores.add(store)
+            try:
+                owner, metadata = _store_owner_and_metadata(store)
+                if owner == recipient and metadata and metadata != USDT_APTOS_METADATA.lower():
+                    other_asset_to_recipient = True
+            except Exception:
+                # Failure to identify an unrelated asset must never approve it.
+                pass
 
         if not deposits:
+            if other_asset_to_recipient:
+                return {
+                    "status": "rejected",
+                    "reason": "Coin সঠিক নয়। এই Transaction-এ Official Aptos USDT পাঠানো হয়নি; অন্য Token পাওয়া গেছে।",
+                }
             return {"status": "rejected", "reason": "এই Transaction-এ আপনার Aptos Receiving Address-এ USDT Deposit পাওয়া যায়নি।"}
         actual_units = sum(deposits)
         if actual_units != expected_units:
