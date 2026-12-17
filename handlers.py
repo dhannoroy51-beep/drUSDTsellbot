@@ -2359,16 +2359,18 @@ async def _handle_callback_part1(update, context):
 
         network_label = {"BEP-20": "BSC (BEP-20)", "Polygon": "Polygon PoS", "Aptos": "Aptos Mainnet"}[net]
         cap = (
-            f"<b>🌐 ⒹⓇ {escape(net)} Network</b>\n\n"
+            f"<b>🌐 ⒹⓇ {escape(net)} Network/Chain</b>\n\n"
             f"<b>Amount to Pay:</b> <code>{amt} USDT</code>\n"
             f"<b>Network:</b> <b>{network_label}</b>\n\n"
-            f"<b>USDT Receiving Address:</b>\n<blockquote>👉 <code>{escape(str(info))}</code></blockquote>\n\n"
+            f"<b>USDT Receiving Address:</b>\n<blockquote>     <code>{escape(str(info))}</code></blockquote>\n\n"
             "📲 <b>কীভাবে পাঠাবেন:</b>\n"
             "১. Address Copy করুন।\n"
-            "২. Wallet/Exchange-এর Send বা Withdraw অপশনে যান।\n"
-            "৩. USDT নির্বাচন করে সঠিক Network নির্বাচন করুন।\n"
+            "২. Wallet/Exchange-এর Send/Withdraw অপশনে যান।\n"
+            f"৩. USDT নির্বাচন করে <code>{escape(net)}</code> Network/Chain নির্বাচন করুন।\n"
             f"৪. এই Address-এ ঠিক <b>{amt} USDT</b> পাঠান।\n\n"
-            "⚠️ Network fee আপনাকে বহন করতে হবে। কম/বেশি Amount পাঠালে Verification ব্যর্থ হবে।\n"
+            "⚠️<b> সতর্কতা:</b>\n"
+            "• Network fee আপনাকে বহন করতে হবে।\n"
+            "• কম/বেশি Amount পাঠালে Verification ব্যর্থ হবে।\n\n"
             "পাঠানো শেষ হলে নিচে ✓ Done চাপুন।"
         )
 
