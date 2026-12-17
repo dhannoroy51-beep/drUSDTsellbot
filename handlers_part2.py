@@ -2147,9 +2147,9 @@ async def handle_text_or_photo(update: Update, context: ContextTypes.DEFAULT_TYP
 
     if text == "❓ Help Center (FAQ)":
         faq_inline_kb = InlineKeyboardMarkup([
-            [InlineKeyboardButton("🎬 bot এ কীভাবে sell দিতে হয় ?", url=FAQ_HOW_BOT_WORKS_LINK)],
-            [InlineKeyboardButton("💌 Gmail Farm PRO থেকে সরাসরি sell ?", url=FAQ_PAYMENT_TIME_LINK)],
-            [InlineKeyboardButton("⚫ bot এর Support কীভাবে কাজ করে ?", url=FAQ_HOW_TO_SELL_LINK)],
+            [InlineKeyboardButton("🎬 bot এ কীভাবে sell দিতে হয় ?", url=FAQ_HOW_TO_SELL_LINK)],
+            [InlineKeyboardButton("💌 Gmail Farm PRO থেকে সরাসরি sell ?", url=FAQ_GMAIL_FARM_LINK)],
+            [InlineKeyboardButton("⚫ bot এর Support কীভাবে কাজ করে ?", url=FAQ_HOW_BOT_WORKS_LINK)],
             [InlineKeyboardButton("🪧 Trx ID/ Trx hash কী?", url=FAQ_PAYMENT_PROOF_LINK)],
             [InlineKeyboardButton("✕ Close", callback_data="close_faq")],
         ])
