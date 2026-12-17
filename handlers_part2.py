@@ -41,6 +41,63 @@ def _auto_chain_verifier(network: str):
     return {"BEP-20": verify_bep20_usdt, "Polygon": verify_polygon_usdt, "Aptos": verify_aptos_usdt}.get(network)
 
 
+def _format_auto_rejection_caption(order_id, reason: str, network: str | None = None) -> str:
+    """Build a consistent, readable user-facing auto-verification rejection."""
+    raw = str(reason or "Transaction যাচাই করা যায়নি।").strip()
+    low = raw.casefold()
+    title = "Payment Verification Failed — Order Rejected"
+
+    not_found_terms = (
+        "transaction পাওয়া যায়নি", "transaction পাওয়া যায়নি", "transaction খুঁজে পাওয়া যায়নি",
+        "transaction খুঁজে পাওয়া যায়নি", "transaction not found", "hash not found",
+        "txid not found", "transaction does not exist", "not found on chain",
+        "লেনদেন পাওয়া যায়নি", "লেনদেন পাওয়া যায়নি", "committed হয়নি বা পাওয়া যায়নি",
+        "committed হয়নি", "committed হয়নি",
+    )
+    fake_token_terms = (
+        "coin সঠিক নয়", "coin সঠিক নয়", "ভুল token", "unsupported token",
+        "token contract", "usdt পাঠানো হয়নি", "usdt পাঠানো হয়নি",
+        "official usdt", "metadata object", "অন্য token", "অন্য টোকেন",
+    )
+    if any(term in low for term in not_found_terms):
+        reason_lines = "• এই Transaction খুঁজে পাওয়া যায় নি।"
+    elif any(term in low for term in fake_token_terms):
+        reason_lines = "• পাঠানো Token টি Supported USDT নয়।\n• নির্বাচিত Network-এর Official USDT Contract/Asset পাওয়া যায়নি।"
+    else:
+        amount_match = re.search(
+            r"(?:প্রয়োজন|প্রয়োজন)\s*([0-9]+(?:\.[0-9]+)?)\s*USDT\s*[,;। ]+"
+            r"(?:পাওয়া গেছে|পাওয়া গেছে)\s*([0-9]+(?:\.[0-9]+)?)\s*USDT",
+            raw, re.IGNORECASE,
+        )
+        if amount_match:
+            expected, actual = amount_match.groups()
+            selected = ""
+            # Amount in this sell flow is the expected amount; retain explicit details.
+            reason_lines = (
+                "• Amount সঠিক নয়।\n"
+                f"• প্রয়োজন {expected} USDT.\n"
+                f"• Transaction থেকে পাওয়া গেছে {actual} USDT."
+            )
+        elif any(term in low for term in ("already approved", "ইতোমধ্যে", "পুনরায় ব্যবহার")):
+            reason_lines = "• এই Transaction ইতোমধ্যে একটি Order-এ ব্যবহার করা হয়েছে।"
+        elif any(term in low for term in ("receiving address", "recipient", "প্রাপক ঠিকানা")):
+            reason_lines = "• Transaction-এর Receiving Address সঠিক নয়।"
+        elif any(term in low for term in ("confirmation", "confirmations")):
+            reason_lines = "• Transaction-এ প্রয়োজনীয় Confirmation এখনো পাওয়া যায়নি।"
+        else:
+            # Keep the verifier's useful detail, but present it as a clean bullet.
+            clean = raw.rstrip(" .।")
+            reason_lines = f"• {escape(clean)}।"
+
+    return (
+        f"📦 Order <code>#{escape(str(order_id))}</code>\n\n"
+        f"❌ <b>{title}</b>\n\n"
+        "💬 <b>Reason:</b>\n"
+        f"{reason_lines}\n\n"
+        "💥 তাই সঠিক তথ্য দিয়ে আবার Order করুন।"
+    )
+
+
 def _extract_photo_file_id(raw_value: str) -> str | None:
     """Extract Telegram photo file_id from a `Photo [File ID: ...]` string."""
     match = re.search(r"Photo \[File ID: ([A-Za-z0-9_-]+)\]", raw_value or "")
@@ -516,11 +573,7 @@ async def bep20_auto_verification_worker(application):
                     try:
                         await application.bot.send_photo(
                             row["user_id"], PHOTO_ORDER_REJECTED,
-                            caption=(
-                                f"📦 Order <code>#{row['id']}</code>\n\n"
-                                f"❌ <b>{escape(row.get('network', 'EVM'))} Payment Verification Failed — Order Rejected</b>\n"
-                                f"💬 <b>Reason:</b> {escape(reason)}"
-                            ),
+                            caption=_format_auto_rejection_caption(row["id"], reason, row.get("network")),
                             parse_mode="HTML", reply_markup=main_menu(),
                         )
                     except Exception:
@@ -810,11 +863,7 @@ async def _handle_callback_part2(update, context):
                     try:
                         await context.bot.send_photo(
                             row["user_id"], PHOTO_ORDER_REJECTED,
-                            caption=(
-                                f"📦 Order <code>#{oid}</code>\n\n"
-                                "❌ <b>Payment Verification Failed — Order Rejected</b>\n"
-                                f"💬 <b>Reason:</b> {escape(reason)}"
-                            ),
+                            caption=_format_auto_rejection_caption(oid, reason, row.get("network")),
                             parse_mode="HTML", reply_markup=main_menu(),
                         )
                     except Exception:
@@ -2505,11 +2554,7 @@ async def handle_text_or_photo(update: Update, context: ContextTypes.DEFAULT_TYP
                 context.user_data.clear()
                 return await msg.reply_photo(
                     photo=PHOTO_ORDER_REJECTED,
-                    caption=(
-                        f"📦 Order <code>#{oid}</code>\n\n"
-                        "❌ <b>Order Rejected</b>\n"
-                        "<b>Reason:</b> Submitted informations invalid. Please try again with valid informations."
-                    ),
+                    caption=_format_auto_rejection_caption(oid, reason, data["network"]),
                     parse_mode="HTML", reply_markup=main_menu(),
                 )
 
@@ -2562,11 +2607,7 @@ async def handle_text_or_photo(update: Update, context: ContextTypes.DEFAULT_TYP
                     "bep20_verification": {**verification, "reason": reject_reason},
                 }
                 admin_status = "AUTO REJECTED ❌"
-                user_caption = (
-                    f"📦 Order <code>#{oid}</code>\n\n"
-                    "❌ <b>Payment Verification Failed — Order Rejected</b>\n"
-                    f"💬 <b>Reason:</b> {escape(reject_reason)}"
-                )
+                user_caption = _format_auto_rejection_caption(oid, reject_reason, data["network"])
 
             orders_col.update_one({"id": oid}, {"$set": update_fields})
             log_admin_action(
