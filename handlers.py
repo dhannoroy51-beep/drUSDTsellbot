@@ -67,6 +67,7 @@ from database import (
     admins_col,
     audit_logs_col,
     approved_bep20_hashes_col,
+    payment_proofs_col,
     orders_col,
     qr_registry_col,
     reviews_col,
@@ -505,7 +506,7 @@ async def auto_wallet_transfer_worker(application: Application):
         await asyncio.sleep(300)
 
 
-async def process_successful_paid(oid, context, admin_user=None):
+async def process_successful_paid(oid, context, admin_user=None, proof_code=None):
     row = orders_col.find_one({"id": oid})
     is_withdraw = False
     if not row:
@@ -524,9 +525,12 @@ async def process_successful_paid(oid, context, admin_user=None):
         return False
 
     collection = withdraw_requests_col if is_withdraw else orders_col
+    paid_fields = {"status": "paid", "paid_at": get_bd_time()}
+    if not is_withdraw and proof_code:
+        paid_fields["payment_proof_code"] = proof_code
     claimed = collection.update_one(
         {"id": oid, "status": previous_status},
-        {"$set": {"status": "paid", "paid_at": get_bd_time()}},
+        {"$set": paid_fields},
     )
     if claimed.modified_count != 1:
         log.warning("Duplicate/late paid callback ignored for id=%s", oid)
@@ -651,17 +655,23 @@ async def process_successful_paid(oid, context, admin_user=None):
                 wallet_str = f"{payout_type} ({masked_payout_num})" if masked_payout_num else payout_type
 
             bangla_qr_id_line(row)
+            proof_label = escape(str(proof_code or row.get("payment_proof_code") or "N/A"))
             paid_msg = (
-                f"✅ <b>Order Status Update-</b>\n\n"
-                f"📦 ID : #{row['id']}\n"
-                f"💵 Amount : ৳<code>{row.get('total_bdt', row.get('amount', '0'))}</code>\n"
-                f"💳 Payout : <b>{wallet_str}</b>\n"
-                f"📌 Status : <b>Paid ✅</b>\n"
-                f"⏱️ Time : <i>{get_bd_time()}</i>"
+                f"✅ <b>Order status -</b>\n\n"
+                f"🆔 <b>#{row['id']}</b>\n"
+                f"💰 <b>Amount:</b> {escape(str(row.get('total_bdt', row.get('amount', '0'))))}৳\n"
+                f"💳 <b>Payout:</b> {wallet_str}\n"
+                f"📝 <b>Trx ID:</b> <code>{proof_label}</code>\n"
+                f"⏳ <b>Status:</b> Paid ✔️"
             )
 
-        sent_msg = await context.bot.send_message(chat_id=CHANNEL_ID, text=paid_msg, parse_mode="HTML")
-        if not is_withdraw:
+        if is_withdraw:
+            sent_msg = await context.bot.send_message(chat_id=CHANNEL_ID, text=paid_msg, parse_mode="HTML")
+        else:
+            sent_msg = await context.bot.send_photo(
+                chat_id=CHANNEL_ID, photo=PHOTO_ORDER_COMPLETE,
+                caption=paid_msg, parse_mode="HTML",
+            )
             orders_col.update_one({"id": oid}, {"$set": {"channel_msg_id": sent_msg.message_id}})
     except Exception as exc:
         log.error("Failed to post to channel: %s", exc)
@@ -676,10 +686,26 @@ async def process_successful_paid(oid, context, admin_user=None):
                 parse_mode="HTML",
             )
         else:
+            payout_type = (row.get("payout") or row.get("method") or "N/A").split("(")[0].strip()
+            payout_num = row.get("payout_number") or row.get("number") or ""
+            if payout_num.startswith("Photo [File ID:"):
+                payout_display = format_order_payout(row)
+            else:
+                masked_num = mask_number(payout_num) if payout_num else ""
+                payout_display = f"{escape(payout_type)} ({escape(masked_num)})" if masked_num else escape(payout_type)
+            proof_label = escape(str(proof_code or row.get("payment_proof_code") or "N/A"))
             await context.bot.send_photo(
                 chat_id=o_uid,
                 photo=PHOTO_ORDER_COMPLETE,
-                caption=f"<b>📦 Order ID:</b> <code>#{oid}</code>\n\n🎉 আপনার পেমেন্ট সফলভাবে পাঠানো হয়েছে!",
+                caption=(
+                    f"✅ <b>Order status -</b>\n\n"
+                    f"🆔 <b>#{row['id']}</b>\n"
+                    f"💰 <b>Amount:</b> {escape(str(row.get('total_bdt', row.get('amount', '0'))))}৳\n"
+                    f"💳 <b>Payout:</b> {payout_display}\n"
+                    f"📝 <b>Trx ID:</b> <code>{proof_label}</code>\n"
+                    f"⏳ <b>Status:</b> Paid ✔️\n\n"
+                    "🎉 <b>Payment send Successfully.</b>"
+                ),
                 parse_mode="HTML",
             )
     except Exception:
@@ -2408,11 +2434,15 @@ async def _handle_callback_part1(update, context):
                 "আপনার পাঠানো USDT-এর <b>Transaction ID / Hash</b> পাঠান।\n"
                 "উদাহরণ: <code>0x...</code>"
             )
-            await q.message.reply_text(
+            prompt_message = await q.message.reply_text(
                 proof_prompt + "\n\n⚠️ কোনো Photo/Screenshot/Document গ্রহণ করা হবে না।",
                 parse_mode="HTML",
                 reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("✕ Cancel", style="danger", callback_data="cancel")]]),
             )
+            context.user_data["tx_verification_ui"] = {
+                "chat_id": prompt_message.chat_id,
+                "message_id": prompt_message.message_id,
+            }
         return
 
     if data.startswith("payout:"):
