@@ -4,6 +4,8 @@ Shared imports, database collections, utilities and first-half helpers are
 imported from `handlers`.
 """
 
+import secrets
+
 from handlers import *  # noqa: F401, F403
 from bep20_verifier import verify_bep20_usdt
 from polygon_verifier import verify_polygon_usdt
@@ -35,6 +37,27 @@ TX_HASH_PATTERN = re.compile(r"^(?:0x)?[0-9a-fA-F]{64}$")
 # Telegram Hourglass animation shown only while a BEP-20 TXID is being verified.
 BEP20_VERIFY_ANIMATION_FILE_ID = "AAMCAQADGQEAAghdayKTmkEdhTSjAVcX98o-_y34SmYAAoACAAKhYxlEq1g_ogXCTdwBAAdtAAM9BA"
 ORDER_ID_PATTERN = re.compile(r"^[0-9]{6,}$")
+PAYMENT_PROOF_CODE_PATTERN = re.compile(r"^DRP-[A-F0-9]{8}$", re.IGNORECASE)
+
+
+def _new_payment_proof_code() -> str:
+    return f"DRP-{secrets.token_hex(4).upper()}"
+
+
+async def _show_payment_proof_by_code(msg, code: str):
+    record = payment_proofs_col.find_one({"proof_code": code.upper()})
+    if not record:
+        return await msg.reply_text("❌ এই Payment Proof Code দিয়ে কোনো ছবি পাওয়া যায়নি।")
+    return await msg.reply_photo(
+        photo=record["photo_file_id"],
+        caption=(
+            f"🔎 <b>Payment Proof Found</b>\n\n"
+            f"🧾 Proof Code: <code>{escape(record['proof_code'])}</code>\n"
+            f"📦 Order ID: <code>#{record['order_id']}</code>\n"
+            f"📌 Status: <b>{escape(str(record.get('status', 'Paid')))}</b>"
+        ),
+        parse_mode="HTML",
+    )
 
 
 def _auto_chain_verifier(network: str):
@@ -962,17 +985,17 @@ async def _handle_callback_part2(update, context):
                     parse_mode="HTML",
                     reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("✕ Cancel", callback_data="cancel")]]),
                 )
-            paid_ok = await process_successful_paid(oid, context, admin_user=admin_user)
-            if not paid_ok:
-                return await q.message.reply_text(
-                    "⚠️ Order Status পরিবর্তন করা যায়নি। Database Status যাচাই করুন।",
-                    reply_markup=get_dynamic_admin_menu(uid),
-                )
-            await _edit_message_paid_status(q.message, "[Status: Paid ✅ by Admin]")
-            await q.message.reply_text(
-                f"Order <code>#{oid}</code> marked as Paid.",
+            context.user_data["step"] = "admin_payment_proof_photo"
+            context.user_data["admin_payment_proof_order_id"] = oid
+            await q.answer("Payment proof photo প্রয়োজন।")
+            await remove_markup(q)
+            return await q.message.reply_text(
+                f"🧾 <b>Payment Proof Required — Order #{oid}</b>\n\n"
+                "আপনি যে Payment পাঠিয়েছেন তার একটি পরিষ্কার Screenshot/Photo দিন।\n"
+                "ছবিটি শুধু Database-এ সংরক্ষিত হবে; User বা Channel-এ সরাসরি পাঠানো হবে না।\n\n"
+                "ছবি জমা হলে Order Paid হবে এবং একটি Proof Code তৈরি হবে।",
                 parse_mode="HTML",
-                reply_markup=get_dynamic_admin_menu(uid),
+                reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("✕ Cancel", callback_data="cancel")]]),
             )
 
 
@@ -1648,16 +1671,14 @@ async def _handle_admin_menu_and_steps(msg, user, context, text: str, step: str 
             {"id": oid},
             {"$set": {"payout": payout_str, "payout_number": phone_num, "status": "approved_pending_payment"}},
         )
-        paid_ok = await process_successful_paid(oid, context, admin_user=user)
-        if not paid_ok:
-            return await msg.reply_text(
-                "⚠️ Order Paid করা যায়নি। Order Status যাচাই করুন।",
-                reply_markup=get_dynamic_admin_menu(user.id),
-            )
+        context.user_data["step"] = "admin_payment_proof_photo"
+        context.user_data["admin_payment_proof_order_id"] = oid
         return await msg.reply_text(
-            f"✅ Order <code>#{oid}</code> সফলভাবে Paid করা হয়েছে!",
+            f"🧾 <b>Order #{oid} — Payment Proof Required</b>\n\n"
+            "এখন এই Order-এর Payment পাঠানোর Screenshot/Photo দিন।\n"
+            "ছবিটি Database-এ Private Proof হিসেবে সেভ হবে; সরাসরি User বা Channel-এ যাবে না।",
             parse_mode="HTML",
-            reply_markup=get_dynamic_admin_menu(user.id),
+            reply_markup=cancel_kb,
         )
 
     # Admin menu buttons
@@ -1878,6 +1899,58 @@ async def handle_text_or_photo(update: Update, context: ContextTypes.DEFAULT_TYP
 
     step = context.user_data.get("step")
     cancel_kb = InlineKeyboardMarkup([[InlineKeyboardButton("✕ Cancel", callback_data="cancel")]])
+
+    # Admin-only private payment proof upload. Store only Telegram file_id in MongoDB.
+    if step == "admin_payment_proof_photo" and is_admin(user.id):
+        oid = context.user_data.get("admin_payment_proof_order_id")
+        if not msg.photo:
+            return await msg.reply_text("❌ Payment Proof হিসেবে একটি Photo/Screenshot পাঠান।")
+        order_row = orders_col.find_one({"id": oid})
+        if not order_row or order_row.get("status") not in ("approved_pending_payment", "approved_pending_payout", "pending"):
+            context.user_data.clear()
+            return await msg.reply_text("⚠️ Order আর Paid করার অবস্থায় নেই। Admin Dashboard থেকে Status যাচাই করুন।")
+        photo_file_id = msg.photo[-1].file_id
+        proof_code = _new_payment_proof_code()
+        proof_record = {
+            "proof_code": proof_code,
+            "order_id": oid,
+            "user_id": order_row.get("user_id"),
+            "photo_file_id": photo_file_id,
+            "status": "Paid",
+            "uploaded_by": user.id,
+            "created_at": get_bd_time(),
+        }
+        try:
+            payment_proofs_col.insert_one(proof_record)
+        except Exception:
+            log.exception("Could not save payment proof for order #%s", oid)
+            return await msg.reply_text("❌ Proof ছবি Database-এ সেভ করা যায়নি। আবার চেষ্টা করুন।")
+        orders_col.update_one({"id": oid}, {"$set": {"payment_proof_code": proof_code}})
+        paid_ok = await process_successful_paid(oid, context, admin_user=user, proof_code=proof_code)
+        if not paid_ok:
+            payment_proofs_col.delete_one({"proof_code": proof_code})
+            orders_col.update_one({"id": oid}, {"$unset": {"payment_proof_code": ""}})
+            return await msg.reply_text("⚠️ Order Paid করা যায়নি। Proof record বাতিল করা হয়েছে; Status যাচাই করুন।")
+        try:
+            await msg.delete()
+        except Exception:
+            pass
+        context.user_data.clear()
+        return await msg.reply_text(
+            f"✅ <b>Order #{oid} Paid Successfully</b>\n\n"
+            f"🧾 Payment Proof Code: <code>{proof_code}</code>\n"
+            "এই Code Admin ও User—দুজনেই বটকে পাঠালে সংরক্ষিত Proof Photo দেখতে পারবেন।",
+            parse_mode="HTML",
+            reply_markup=get_dynamic_admin_menu(user.id),
+        )
+
+    # Proof-code lookup is available to both users and admins.
+    if text and PAYMENT_PROOF_CODE_PATTERN.fullmatch(text):
+        try:
+            await msg.delete()
+        except Exception:
+            pass
+        return await _show_payment_proof_by_code(msg, text)
 
     if step == "awaiting_payment_number":
         return await _handle_payment_number_input(msg, user, context, text)
@@ -2455,6 +2528,17 @@ async def handle_text_or_photo(update: Update, context: ContextTypes.DEFAULT_TYP
 
         data = context.user_data.copy()
         is_bep20 = data.get("network") in ("BEP-20", "Polygon", "Aptos")
+        tx_ui = context.user_data.get("tx_verification_ui")
+        if is_bep20 and tx_ui:
+            try:
+                await context.bot.edit_message_text(
+                    chat_id=tx_ui["chat_id"], message_id=tx_ui["message_id"],
+                    text=f"🔐 <b>{escape(data['network'])} Transaction Verification</b>\n\n"
+                         "⏳ আপনার Transaction ID / Hash যাচাই করা হচ্ছে...\nঅনুগ্রহ করে অপেক্ষা করুন।",
+                    parse_mode="HTML", reply_markup=None,
+                )
+            except Exception:
+                log.debug("Could not edit transaction verification prompt", exc_info=True)
         if is_bep20:
             # Approved EVM transaction hashes are globally reserved across supported networks.
             already_approved = approved_bep20_hashes_col.find_one({"txid_normalized": normalized_proof})
@@ -2604,10 +2688,19 @@ async def handle_text_or_photo(update: Update, context: ContextTypes.DEFAULT_TYP
                     )
                 except Exception:
                     log.exception("Could not notify admin about inconclusive BEP-20 order #%s", oid)
+                pending_reject_caption = _format_auto_rejection_caption(oid, reason, data["network"])
                 context.user_data.clear()
+                if tx_ui:
+                    try:
+                        return await context.bot.edit_message_text(
+                            chat_id=tx_ui["chat_id"], message_id=tx_ui["message_id"],
+                            text=pending_reject_caption, parse_mode="HTML", reply_markup=main_menu(),
+                        )
+                    except Exception:
+                        log.exception("Could not edit pending/rejected transaction prompt for order #%s", oid)
                 return await msg.reply_photo(
                     photo=PHOTO_ORDER_REJECTED,
-                    caption=_format_auto_rejection_caption(oid, reason, data["network"]),
+                    caption=pending_reject_caption,
                     parse_mode="HTML", reply_markup=main_menu(),
                 )
 
@@ -2693,14 +2786,32 @@ async def handle_text_or_photo(update: Update, context: ContextTypes.DEFAULT_TYP
             except Exception:
                 log.exception("Could not notify admin about BEP-20 order #%s", oid)
 
-            context.user_data.clear()
             if is_verified:
+                context.user_data.clear()
+                if tx_ui:
+                    try:
+                        return await context.bot.edit_message_text(
+                            chat_id=tx_ui["chat_id"], message_id=tx_ui["message_id"],
+                            text=user_caption, parse_mode="HTML",
+                            reply_markup=create_payout_menu("payout", oid, user.id),
+                        )
+                    except Exception:
+                        log.exception("Could not edit verified transaction prompt for order #%s", oid)
                 return await msg.reply_photo(
                     photo=PHOTO_APPROVED_PAYOUT_METHOD,
                     caption=user_caption, parse_mode="HTML",
                     reply_markup=create_payout_menu("payout", oid, user.id),
                 )
 
+            context.user_data.clear()
+            if tx_ui:
+                try:
+                    return await context.bot.edit_message_text(
+                        chat_id=tx_ui["chat_id"], message_id=tx_ui["message_id"],
+                        text=user_caption, parse_mode="HTML", reply_markup=main_menu(),
+                    )
+                except Exception:
+                    log.exception("Could not edit rejected transaction prompt for order #%s", oid)
             return await msg.reply_photo(
                 photo=PHOTO_ORDER_REJECTED,
                 caption=user_caption, parse_mode="HTML", reply_markup=main_menu(),
