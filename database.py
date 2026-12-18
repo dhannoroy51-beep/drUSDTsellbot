@@ -83,6 +83,8 @@ withdraw_requests_col = db["sell_withdraw_requests"]
 qr_registry_col = db["sell_bangla_qr_registry"]
 # Permanently reserve hashes only after a BEP-20 payment is approved.
 approved_bep20_hashes_col = db["sell_approved_bep20_hashes"]
+# Admin-uploaded payment proof images: Telegram file_id + private lookup metadata.
+payment_proofs_col = db["sell_payment_proofs"]
 
 def setup_db():
     global _redis_available
@@ -107,6 +109,9 @@ def setup_db():
             pass
     orders_col.create_index("txid_normalized")
     approved_bep20_hashes_col.create_index("txid_normalized", unique=True)
+    payment_proofs_col.create_index("proof_code", unique=True)
+    payment_proofs_col.create_index("order_id", unique=True)
+    payment_proofs_col.create_index([("user_id", 1), ("created_at", -1)])
     # Backfill hashes approved before this registry was introduced.
     approved_rows = orders_col.find({
         "network": {"$in": ["BEP-20", "Polygon", "Aptos"]},
