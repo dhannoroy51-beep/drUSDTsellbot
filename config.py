@@ -47,7 +47,7 @@ CHANNEL_INVITE_LINK = "https://t.me/drSellChannel"
 FAQ_HOW_SUPPORT_WORKS_LINK = "https://t.me/drSellChannel/289"
 FAQ_HOW_TO_SELL_LINK = "https://t.me/drSellChannel/292"
 FAQ_GMAIL_FARM_LINK = "https://t.me/drSellChannel/267"
-FAQ_PAYMENT_PROOF_LINK = "https://t.me/drSellChannel/106"
+FAQ_PAYMENT_PROOF_LINK = "https://t.me/drSellChannel/294?single"
 
 # =====================================
 # PRIVACY POLICY
