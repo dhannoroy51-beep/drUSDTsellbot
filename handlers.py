@@ -661,7 +661,7 @@ async def process_successful_paid(oid, context, admin_user=None, proof_code=None
                 f"🆔 <b>#{row['id']}</b>\n"
                 f"💰 <b>Amount:</b> {escape(str(row.get('total_bdt', row.get('amount', '0'))))}৳\n"
                 f"💳 <b>Payout:</b> {wallet_str}\n"
-                f"📝 <b>Trx ID:</b> <code>{proof_label}</code>\n"
+                f"🧾 <b>Proof ID:</b> <code>{proof_label}</code>\n"
                 f"⏳ <b>Status:</b> Paid ✔️"
             )
 
@@ -702,7 +702,7 @@ async def process_successful_paid(oid, context, admin_user=None, proof_code=None
                     f"🆔 <b>#{row['id']}</b>\n"
                     f"💰 <b>Amount:</b> {escape(str(row.get('total_bdt', row.get('amount', '0'))))}৳\n"
                     f"💳 <b>Payout:</b> {payout_display}\n"
-                    f"📝 <b>Trx ID:</b> <code>{proof_label}</code>\n"
+                    f"🧾 <b>Proof ID:</b> <code>{proof_label}</code>\n"
                     f"⏳ <b>Status:</b> Paid ✔️\n\n"
                     "🎉 <b>Payment send Successfully.</b>"
                 ),
