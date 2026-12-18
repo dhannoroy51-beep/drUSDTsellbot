@@ -1,4 +1,4 @@
-"""Second half of DR Sell Bot handlers.
+"""Second half of  ⒹⓇ sell bot handlers.
 
 Shared imports, database collections, utilities and first-half helpers are
 imported from `handlers`.
@@ -37,31 +37,71 @@ TX_HASH_PATTERN = re.compile(r"^(?:0x)?[0-9a-fA-F]{64}$")
 # Telegram Hourglass animation shown only while a BEP-20 TXID is being verified.
 BEP20_VERIFY_ANIMATION_FILE_ID = "AAMCAQADGQEAAghdayKTmkEdhTSjAVcX98o-_y34SmYAAoACAAKhYxlEq1g_ogXCTdwBAAdtAAM9BA"
 ORDER_ID_PATTERN = re.compile(r"^[0-9]{6,}$")
-PAYMENT_PROOF_CODE_PATTERN = re.compile(r"^DRP-(?:[A-F0-9]{8}|[A-F0-9]{12})$", re.IGNORECASE)
+PAYMENT_PROOF_CODE_PATTERN = re.compile(r"^(?:D[0-9]{4}R[0-9]{4}|DRP-(?:[A-F0-9]{8}|[A-F0-9]{12}))$", re.IGNORECASE)
 
 
 def _new_payment_proof_code() -> str:
-    return f"DRP-{secrets.token_hex(6).upper()}"
+    """Generate a compact, user-facing Proof ID such as D1345R6789."""
+    for _ in range(20):
+        code = f"D{secrets.randbelow(10000):04d}R{secrets.randbelow(10000):04d}"
+        if not payment_proofs_col.find_one({"proof_code": code}):
+            return code
+    raise RuntimeError("Could not allocate a unique payment proof ID")
 
 
 async def _show_payment_proof_by_code(msg, code: str):
-    """Show a proof only to its owner or an authorized administrator."""
+    """Show a sell-order proof only to its verified owner or an administrator."""
     requester_id = msg.from_user.id if msg.from_user else None
+    admin_request = bool(requester_id is not None and is_admin(requester_id))
+
+    # Proof lookup is private-chat only. A publicly shared code must never
+    # expose a payment screenshot in a group or channel.
+    if not msg.chat or msg.chat.type != "private":
+        return await msg.reply_text(
+            "🔒 নিরাপত্তার জন্য Payment Proof শুধু Bot-এর Private Chat-এ দেখা যাবে।"
+        )
+
     record = payment_proofs_col.find_one({"proof_code": code.upper()})
     if not record:
-        return await msg.reply_text("❌ এই Payment Proof Code দিয়ে কোনো ছবি পাওয়া যায়নি।")
+        return await msg.reply_text(
+            "❌ Proof ID পাওয়া যায়নি অথবা এটি দেখার অনুমতি আপনার নেই।"
+        )
 
-    # The proof code may appear in a public channel post. Never let possession
-    # of that code alone expose another user's private payment screenshot.
-    if requester_id != record.get("user_id") and not is_admin(requester_id):
-        return await msg.reply_text("❌ এই Payment Proof দেখার অনুমতি আপনার নেই।")
+    # Confirm that the proof belongs to a real sell order and that the owner
+    # recorded in the proof matches the owner recorded in the order itself.
+    order_id = record.get("order_id")
+    sell_order = orders_col.find_one(
+        {"id": order_id}, {"id": 1, "user_id": 1, "status": 1}
+    )
+    if not sell_order:
+        return await msg.reply_text(
+            "❌ Proof ID পাওয়া যায়নি অথবা এটি দেখার অনুমতি আপনার নেই।"
+        )
+
+    owner_id = sell_order.get("user_id")
+    if record.get("user_id") != owner_id:
+        log.warning("Payment proof ownership mismatch for order #%s", order_id)
+        return await msg.reply_text(
+            "❌ Proof ID পাওয়া যায়নি অথবা এটি দেখার অনুমতি আপনার নেই।"
+        )
+
+    if not admin_request and requester_id != owner_id:
+        # Same response as an unknown code, so other users cannot probe IDs.
+        return await msg.reply_text(
+            "❌ Proof ID পাওয়া যায়নি অথবা এটি দেখার অনুমতি আপনার নেই।"
+        )
+
+    if not record.get("photo_file_id"):
+        return await msg.reply_text(
+            "⚠️ এই Order-এর Proof Photo বর্তমানে পাওয়া যাচ্ছে না।"
+        )
 
     return await msg.reply_photo(
         photo=record["photo_file_id"],
         caption=(
             f"🔎 <b>Payment Proof Found</b>\n\n"
-            f"🧾 Proof Code: <code>{escape(record['proof_code'])}</code>\n"
-            f"📦 Order ID: <code>#{record['order_id']}</code>\n"
+            f"🧾 Proof ID: <code>{escape(str(record['proof_code']))}</code>\n"
+            f"📦 Order ID: <code>#{escape(str(order_id))}</code>\n"
             f"📌 Status: <b>{escape(str(record.get('status', 'Paid')))}</b>"
         ),
         parse_mode="HTML",
@@ -1001,7 +1041,7 @@ async def _handle_callback_part2(update, context):
                 f"🧾 <b>Payment Proof Required — Order #{oid}</b>\n\n"
                 "আপনি যে Payment পাঠিয়েছেন তার একটি পরিষ্কার Screenshot/Photo দিন।\n"
                 "ছবিটি শুধু Database-এ সংরক্ষিত হবে; User বা Channel-এ সরাসরি পাঠানো হবে না।\n\n"
-                "ছবি জমা হলে Order Paid হবে এবং একটি Proof Code তৈরি হবে।",
+                "ছবি জমা হলে Order Paid হবে এবং একটি Proof ID তৈরি হবে।",
                 parse_mode="HTML",
                 reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("✕ Cancel", callback_data="cancel")]]),
             )
@@ -1922,6 +1962,7 @@ async def handle_text_or_photo(update: Update, context: ContextTypes.DEFAULT_TYP
         proof_record = {
             "proof_code": proof_code,
             "order_id": oid,
+            "order_type": "sell",
             "user_id": order_row.get("user_id"),
             "photo_file_id": photo_file_id,
             "status": "Paid",
@@ -1946,8 +1987,8 @@ async def handle_text_or_photo(update: Update, context: ContextTypes.DEFAULT_TYP
         context.user_data.clear()
         return await msg.reply_text(
             f"✅ <b>Order #{oid} Paid Successfully</b>\n\n"
-            f"🧾 Payment Proof Code: <code>{proof_code}</code>\n"
-            "এই Code Admin ও User—দুজনেই বটকে পাঠালে সংরক্ষিত Proof Photo দেখতে পারবেন।",
+            f"🧾 Proof ID: <code>{proof_code}</code>\n"
+            "এই Proof ID Admin ও সংশ্লিষ্ট User বটকে পাঠালে সংরক্ষিত Proof Photo দেখতে পারবেন।",
             parse_mode="HTML",
             reply_markup=get_dynamic_admin_menu(user.id),
         )
@@ -2536,17 +2577,14 @@ async def handle_text_or_photo(update: Update, context: ContextTypes.DEFAULT_TYP
 
         data = context.user_data.copy()
         is_bep20 = data.get("network") in ("BEP-20", "Polygon", "Aptos")
-        tx_ui = context.user_data.get("tx_verification_ui")
+        tx_ui = context.user_data.pop("tx_verification_ui", None)
         if is_bep20 and tx_ui:
             try:
-                await context.bot.edit_message_text(
-                    chat_id=tx_ui["chat_id"], message_id=tx_ui["message_id"],
-                    text=f"🔐 <b>{escape(data['network'])} Transaction Verification</b>\n\n"
-                         "⏳ আপনার Transaction ID / Hash যাচাই করা হচ্ছে...\nঅনুগ্রহ করে অপেক্ষা করুন।",
-                    parse_mode="HTML", reply_markup=None,
+                await context.bot.delete_message(
+                    chat_id=tx_ui["chat_id"], message_id=tx_ui["message_id"]
                 )
             except Exception:
-                log.debug("Could not edit transaction verification prompt", exc_info=True)
+                log.debug("Could not delete transaction verification prompt", exc_info=True)
         if is_bep20:
             # Approved EVM transaction hashes are globally reserved across supported networks.
             already_approved = approved_bep20_hashes_col.find_one({"txid_normalized": normalized_proof})
