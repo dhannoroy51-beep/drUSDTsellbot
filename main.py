@@ -1,139 +1,205 @@
-import asyncio
+import os
+import json
 import logging
-import weakref
-from threading import Thread
+import threading
+from pymongo import MongoClient
 
-from telegram import Update
-from telegram.ext import (
-    Application, CommandHandler, CallbackQueryHandler, MessageHandler,
-    filters, ContextTypes,
-)
+try:
+    import redis
+except ImportError:  # Redis is optional; MongoDB remains the source of truth.
+    redis = None
+from config import DB_NAME, MIN_AMOUNT, MAX_AMOUNT
 
-from config import BOT_TOKEN
-from database import setup_db
-from handlers import (
-    start, info_command, daily_limit_command, ban_command, unban_command,
-    users_command, user_profile, live_calculator, cancel_action,
-    handle_callback, handle_text_or_photo, auto_wallet_transfer_worker,
-    run_flask, is_admin, get_admin_counts, admin_menu_with_counts, today_command,
-    delete_active_payment_info, delete_active_inline_message, channel_command, get_mandatory_channels,
-    bep20_auto_verification_worker,
-    check_channel_membership, send_channel_gate, user_requires_channel_verification,
-)
-
-logging.basicConfig(
-    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
-    level=logging.INFO,
-)
 log = logging.getLogger(__name__)
 
-# Serialize each user's multi-step payment flow while allowing other users
-# to be processed concurrently. Locks are process-local; run one bot instance.
-_user_locks = weakref.WeakValueDictionary()
+MONGO_URL = os.environ.get("MONGO_URL")
+REDIS_URL = os.environ.get("REDIS_URL", "").strip()
+REDIS_TTL = 43200  # 12 ঘণ্টা
+if not MONGO_URL:
+    raise RuntimeError("MONGO_URL environment variable is required; refusing to start with an unintended local database.")
 
-def serialize_per_user(handler):
-    async def wrapped(update: Update, context: ContextTypes.DEFAULT_TYPE):
-        user = update.effective_user
-        if user is None:
-            return await handler(update, context)
-        lock = _user_locks.get(user.id)
-        if lock is None:
-            lock = asyncio.Lock()
-            _user_locks[user.id] = lock
-        async with lock:
-            return await handler(update, context)
-    return wrapped
+mongo_client = MongoClient(MONGO_URL, serverSelectionTimeoutMS=10000)
+db = mongo_client[DB_NAME]
 
-def with_payment_cleanup(handler):
-    async def wrapped(update: Update, context: ContextTypes.DEFAULT_TYPE):
-        if update.effective_user:
-            await delete_active_payment_info(context, update.effective_user.id)
-            await delete_active_inline_message(context, update.effective_user.id)
-            if (handler is not start and not is_admin(update.effective_user.id)
-                    and get_mandatory_channels()
-                    and not await check_channel_membership(context.bot, update.effective_user.id)):
-                return await send_channel_gate(update.effective_message, context)
-        return await handler(update, context)
-    return serialize_per_user(wrapped)
-
-async def admin_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    uid = update.effective_user.id
-    if not is_admin(uid):
-        return await update.effective_message.reply_text(
-            "⛔ You are not authorized to access this section."
-        )
-    po, pp, pw, ps = get_admin_counts()
-    return await update.effective_message.reply_text(
-        "🔐 <b>Administrator Dashboard</b>",
-        parse_mode="HTML",
-        reply_markup=admin_menu_with_counts(uid, po, pp, pw, ps),
+# Redis is a short-lived cache only. MongoDB remains the permanent data store.
+redis_client = None
+if REDIS_URL and redis is not None:
+    redis_client = redis.Redis.from_url(
+        REDIS_URL,
+        decode_responses=True,
+        socket_connect_timeout=0.5,
+        socket_timeout=0.5,
+        health_check_interval=30,
+        retry_on_timeout=False,
     )
+_redis_available = redis_client is not None
 
-async def post_init(application: Application):
-    application.bot_data["wallet_worker_task"] = asyncio.create_task(
-        auto_wallet_transfer_worker(application), name="wallet-transfer-worker"
-    )
-    application.bot_data["chain_verification_task"] = asyncio.create_task(
-        bep20_auto_verification_worker(application), name="auto-chain-verification-worker"
-    )
+def keep_redis_alive():
+    """Optional daemon health check; it must never keep the process alive."""
+    try:
+        if redis_client is not None:
+            redis_client.ping()
+    except Exception:
+        pass
+    timer = threading.Timer(240, keep_redis_alive)
+    timer.daemon = True
+    timer.start()
 
-async def post_shutdown(application: Application):
-    for task_name in ("wallet_worker_task", "chain_verification_task"):
-        task = application.bot_data.get(task_name)
-        if task:
-            task.cancel()
-            try:
-                await task
-            except asyncio.CancelledError:
-                pass
+if redis_client is not None:
+    _redis_timer = threading.Timer(240, keep_redis_alive)
+    _redis_timer.daemon = True
+    _redis_timer.start()
+    
+def get_cached_setting(setting_key: str):
+    """Read a setting through Redis when healthy; always fall back to MongoDB."""
+    global _redis_available
+    cache_key = f"drsell:setting:{setting_key}"
+    if _redis_available:
+        try:
+            cached = redis_client.get(cache_key)
+            if cached is not None:
+                return {"setting_key": setting_key, "setting_value": json.loads(cached)}
+        except Exception:
+            _redis_available = False
+            log.warning("Redis cache read failed; using MongoDB fallback", exc_info=True)
+    row = settings_col.find_one({"setting_key": setting_key})
+    if row and _redis_available:
+        try:
+            redis_client.setex(cache_key, 2, json.dumps(row.get("setting_value")))
+        except Exception:
+            _redis_available = False
+            log.warning("Redis cache write failed; using MongoDB only", exc_info=True)
+    return row
 
-def main():
-    setup_db()
-    app = (
-        Application.builder()
-        .token(BOT_TOKEN)
-        .concurrent_updates(8)
-        .connection_pool_size(32)
-        .connect_timeout(10)
-        .read_timeout(35)
-        .write_timeout(20)
-        .pool_timeout(10)
-        .post_init(post_init)
-        .post_shutdown(post_shutdown)
-        .build()
-    )
+orders_col = db["sell_orders"]
+users_col = db["sell_users"]
+settings_col = db["sell_bot_settings"]
+tickets_col = db["sell_tickets"]
+admins_col = db["sell_admins"]
+audit_logs_col = db["sell_audit_logs"]
+reviews_col = db["sell_user_reviews"]
+withdraw_requests_col = db["sell_withdraw_requests"]
+# Registry keeps 10-digit Bangla QR IDs globally unique across all QR submissions.
+qr_registry_col = db["sell_bangla_qr_registry"]
+# Permanently reserve hashes only after a BEP-20 payment is approved.
+approved_bep20_hashes_col = db["sell_approved_bep20_hashes"]
+# Private admin-uploaded payment proofs (Telegram file_id only; never auto-forwarded).
+payment_proofs_col = db["sell_payment_proofs"]
 
-    app.add_handler(CommandHandler("start", with_payment_cleanup(start)))
-    app.add_handler(CommandHandler("info", with_payment_cleanup(info_command)))
-    app.add_handler(CommandHandler("dailylimit", with_payment_cleanup(daily_limit_command)))
-    app.add_handler(CommandHandler("ban", with_payment_cleanup(ban_command)))
-    app.add_handler(CommandHandler("unban", with_payment_cleanup(unban_command)))
-    app.add_handler(CommandHandler("users", with_payment_cleanup(users_command)))
-    app.add_handler(CommandHandler("today", with_payment_cleanup(today_command)))
-    app.add_handler(CommandHandler("panel", with_payment_cleanup(admin_command)))
-    app.add_handler(CommandHandler("channel", with_payment_cleanup(channel_command)))
-    app.add_handler(CommandHandler("profile", with_payment_cleanup(user_profile)))
-    app.add_handler(CommandHandler("calc", with_payment_cleanup(live_calculator)))
-    app.add_handler(CommandHandler("cancel", with_payment_cleanup(cancel_action)))
+def setup_db():
+    global _redis_available
+    # Fail fast when MongoDB is unreachable; never start a bot with a broken DB connection.
+    mongo_client.admin.command("ping")
+    if _redis_available:
+        try:
+            redis_client.ping()
+            log.info("Redis cache connected")
+        except Exception:
+            _redis_available = False
+            log.warning("Redis unavailable; continuing with MongoDB only", exc_info=True)
+    orders_col.create_index("id", unique=True)
+    orders_col.create_index([("user_id", 1), ("id", -1)])
+    orders_col.create_index([("status", 1), ("created_at", 1)])
+    # Rejected/invalid BEP-20 hashes may be retried. Do not enforce global
+    # uniqueness on orders; only approved hashes are reserved below.
+    for legacy_index in ("txid_1", "txid_normalized_1"):
+        try:
+            orders_col.drop_index(legacy_index)
+        except Exception:
+            pass
+    orders_col.create_index("txid_normalized")
+    approved_bep20_hashes_col.create_index("txid_normalized", unique=True)
+    payment_proofs_col.create_index("proof_code", unique=True)
+    payment_proofs_col.create_index("order_id", unique=True)
+    # Backfill hashes approved before this registry was introduced.
+    approved_rows = orders_col.find({
+        "network": {"$in": ["BEP-20", "Polygon", "Aptos"]},
+        "$or": [
+            {"auto_approved": True},
+            {"status": {"$in": ["approved_pending_payout", "approved_pending_payment", "paid"]}},
+        ],
+        "txid_normalized": {"$exists": True, "$ne": ""},
+    }, {"id": 1, "txid": 1, "txid_normalized": 1, "user_id": 1})
+    for approved_row in approved_rows:
+        try:
+            approved_bep20_hashes_col.update_one(
+                {"txid_normalized": approved_row["txid_normalized"]},
+                {"$setOnInsert": {
+                    "txid_normalized": approved_row["txid_normalized"],
+                    "txid": approved_row.get("txid", ""),
+                    "order_id": approved_row.get("id"),
+                    "user_id": approved_row.get("user_id"),
+                    "reserved_at": "legacy-backfill",
+                }},
+                upsert=True,
+            )
+        except Exception:
+            log.exception("Could not backfill approved BEP-20 TxHash")
+    # Prevent the exact same uploaded payment image from being reused.
+    orders_col.create_index("proof_image_hash", unique=True, sparse=True)
+    users_col.create_index("user_id", unique=True)
+    users_col.create_index([("valid_referrals", -1)])
+    settings_col.create_index("setting_key", unique=True)
+    tickets_col.create_index("ticket_id", unique=True)
+    tickets_col.create_index([("user_id", 1), ("status", 1)])
+    admins_col.create_index("admin_id", unique=True)
+    withdraw_requests_col.create_index("id", unique=True)
+    withdraw_requests_col.create_index([("user_id", 1), ("id", -1)])
+    # Registry enforces global uniqueness for every newly generated 10-digit Bangla QR ID.
+    qr_registry_col.create_index("qr_id", unique=True)
 
-    app.add_handler(CallbackQueryHandler(serialize_per_user(handle_callback)))
-    app.add_handler(MessageHandler(
-        (filters.TEXT | filters.PHOTO | filters.Document.ALL | filters.AUDIO |
-         filters.VIDEO | filters.VOICE | filters.ANIMATION | filters.Sticker.ALL |
-         filters.VIDEO_NOTE) & ~filters.COMMAND,
-        serialize_per_user(handle_text_or_photo),
-    ))
+    default_rates = [
+        {"min": "0.60", "max": "1.49", "rate": "120"},
+        {"min": "1.50", "max": "2.99", "rate": "124"},
+        {"min": "3.00", "max": "4.99", "rate": "126"},
+        {"min": "5.00", "max": "10.0", "rate": "128"}
+    ]
 
-    log.info("DR Sell Bot starting")
-    app.run_polling(
-        drop_pending_updates=False,
-        allowed_updates=Update.ALL_TYPES,
-        poll_interval=0,
-        timeout=30,
-        bootstrap_retries=3,
-        close_loop=True,
-    )
+    if not settings_col.find_one({"setting_key": "rate_tiers"}):
+        settings_col.insert_one({
+            "setting_key": "rate_tiers",
+            "setting_value": json.dumps(default_rates)
+        })
+        
+    if not settings_col.find_one({"setting_key": "active_payout_methods"}):
+        settings_col.insert_one({
+            "setting_key": "active_payout_methods",
+            "setting_value": json.dumps(["bKash", "Nagad", "Rocket", "Upay", "Recharge", "Bangla QR"])
+        })
 
-if __name__ == "__main__":
-    Thread(target=run_flask, daemon=True, name="render-health-server").start()
-    main()
+    else:
+        active_methods_row = settings_col.find_one({"setting_key": "active_payout_methods"})
+        try:
+            active_methods = json.loads(active_methods_row.get("setting_value", "[]"))
+            # Upgrade only the untouched legacy defaults; preserve custom admin settings.
+            if active_methods == ["bKash", "Nagad", "Recharge", "Bangla QR"]:
+                settings_col.update_one(
+                    {"setting_key": "active_payout_methods"},
+                    {"$set": {"setting_value": json.dumps(["bKash", "Nagad", "Rocket", "Upay", "Recharge", "Bangla QR"])}}
+                )
+        except Exception:
+            log.exception("Could not migrate default payout methods")
+
+    if not settings_col.find_one({"setting_key": "min_max_limits"}):
+        settings_col.insert_one({
+            "setting_key": "min_max_limits",
+            "setting_value": json.dumps({"min": str(MIN_AMOUNT), "max": str(MAX_AMOUNT)})
+        })
+
+    if not settings_col.find_one({"setting_key": "daily_amount_limit"}):
+        settings_col.insert_one({
+            "setting_key": "daily_amount_limit",
+            "setting_value": "10000"
+        })
+
+    if not settings_col.find_one({"setting_key": "ref_percentages"}):
+        settings_col.insert_one({
+            "setting_key": "ref_percentages",
+            "setting_value": json.dumps({"first_sale": "0.05", "lifetime": "0.005"})
+        })
+        
+    if not settings_col.find_one({"setting_key": "exchange_rate_bdt_usdt"}):
+        settings_col.insert_one({
+            "setting_key": "exchange_rate_bdt_usdt",
+            "setting_value": "120"
+        })
