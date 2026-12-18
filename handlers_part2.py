@@ -37,17 +37,25 @@ TX_HASH_PATTERN = re.compile(r"^(?:0x)?[0-9a-fA-F]{64}$")
 # Telegram Hourglass animation shown only while a BEP-20 TXID is being verified.
 BEP20_VERIFY_ANIMATION_FILE_ID = "AAMCAQADGQEAAghdayKTmkEdhTSjAVcX98o-_y34SmYAAoACAAKhYxlEq1g_ogXCTdwBAAdtAAM9BA"
 ORDER_ID_PATTERN = re.compile(r"^[0-9]{6,}$")
-PAYMENT_PROOF_CODE_PATTERN = re.compile(r"^DRP-[A-F0-9]{8}$", re.IGNORECASE)
+PAYMENT_PROOF_CODE_PATTERN = re.compile(r"^DRP-(?:[A-F0-9]{8}|[A-F0-9]{12})$", re.IGNORECASE)
 
 
 def _new_payment_proof_code() -> str:
-    return f"DRP-{secrets.token_hex(4).upper()}"
+    return f"DRP-{secrets.token_hex(6).upper()}"
 
 
 async def _show_payment_proof_by_code(msg, code: str):
+    """Show a proof only to its owner or an authorized administrator."""
+    requester_id = msg.from_user.id if msg.from_user else None
     record = payment_proofs_col.find_one({"proof_code": code.upper()})
     if not record:
         return await msg.reply_text("❌ এই Payment Proof Code দিয়ে কোনো ছবি পাওয়া যায়নি।")
+
+    # The proof code may appear in a public channel post. Never let possession
+    # of that code alone expose another user's private payment screenshot.
+    if requester_id != record.get("user_id") and not is_admin(requester_id):
+        return await msg.reply_text("❌ এই Payment Proof দেখার অনুমতি আপনার নেই।")
+
     return await msg.reply_photo(
         photo=record["photo_file_id"],
         caption=(
@@ -987,7 +995,7 @@ async def _handle_callback_part2(update, context):
                 )
             context.user_data["step"] = "admin_payment_proof_photo"
             context.user_data["admin_payment_proof_order_id"] = oid
-            await q.answer("Payment proof photo প্রয়োজন।")
+            # Callback was already acknowledged above; do not answer it twice.
             await remove_markup(q)
             return await q.message.reply_text(
                 f"🧾 <b>Payment Proof Required — Order #{oid}</b>\n\n"
