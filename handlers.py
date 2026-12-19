@@ -2389,7 +2389,7 @@ async def _handle_callback_part1(update, context):
             f"<b>Amount to Pay:</b> <code>{escape(str(amt))} USDT</code>\n"
             f"<b>Network:</b> <b>{escape(network_label)}</b>\n\n"
             f"<b>{escape(net)} Address:</b>\n"
-            f'<p><br><tg-button type="copy_text" text="{safe_address}">{safe_address}</tg-button></br></p>\n'
+            f'<p><blockquote><tg-button type="copy_text" text="{safe_address}">{safe_address}</tg-button></blockquote></p>\n'
             f"📲 <b>কীভাবে পাঠাবেন:</b>\n"
             f"১. Address-এর পাশের Copy আইকনে চাপ দিয়ে Address কপি করুন।\n"
             f"২. আপনার Wallet/Exchange-এর Send/Withdraw অপশনে যান।\n"
