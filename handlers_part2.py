@@ -1326,6 +1326,64 @@ async def _handle_admin_wallet_adjustment(msg, user, context, text: str, *, is_r
 
 
 async def _handle_admin_id_lookup(msg, user, context, text: str):
+    # Existing Admin Search also accepts a full EVM Transaction Hash.
+    # This is a read-only lookup: it never re-verifies, approves, rejects,
+    # reserves a hash, or changes any order/history record.
+    raw_lookup = text.strip()
+    normalized_hash = raw_lookup.lower().removeprefix("0x")
+    if TX_HASH_PATTERN.fullmatch(raw_lookup):
+        order_doc = orders_col.find_one({"txid_normalized": normalized_hash})
+        if not order_doc:
+            # Backward compatibility for historical orders created before
+            # txid_normalized was populated.
+            order_doc = orders_col.find_one({
+                "txid": {"$in": [raw_lookup, "0x" + normalized_hash, normalized_hash]}
+            })
+        if not order_doc:
+            return await msg.reply_text(
+                "❌ <b>Transaction Not Found</b>\\n\\n"
+                "এই Transaction Hash দিয়ে কোনো Sell Order পাওয়া যায়নি।",
+                parse_mode="HTML",
+            )
+
+        user_doc = users_col.find_one(
+            {"user_id": order_doc.get("user_id")},
+            {"username": 1, "full_name": 1},
+        ) or {}
+        verification = (
+            order_doc.get("bep20_verification")
+            or order_doc.get("verification")
+            or {}
+        )
+        status = (
+            "AUTO APPROVED" if order_doc.get("auto_approved")
+            else "AUTO REJECTED" if order_doc.get("auto_rejected")
+            else str(order_doc.get("status", "UNKNOWN")).replace("_", " ").upper()
+        )
+        reason = (
+            order_doc.get("reject_reason")
+            or verification.get("reason")
+            or ("Transaction automatically verified successfully."
+                if order_doc.get("auto_approved")
+                else "Stored order result.")
+        )
+        notification_text = _format_auto_admin_notification(
+            network=order_doc.get("network", "N/A"),
+            order_id=order_doc.get("id", "N/A"),
+            user_id=order_doc.get("user_id", "N/A"),
+            username=order_doc.get("username") or user_doc.get("username", "N/A"),
+            full_name=order_doc.get("full_name") or user_doc.get("full_name", "N/A"),
+            amount=order_doc.get("amount", "N/A"),
+            total_bdt=order_doc.get("total_bdt", "N/A"),
+            receiving_address=order_doc.get("address") or order_doc.get("receiving_address", "N/A"),
+            tx_hash=order_doc.get("txid") or raw_lookup,
+            verification=verification,
+            status=status,
+            reason=reason,
+            timestamp=order_doc.get("created_at", "N/A"),
+        )
+        return await msg.reply_text(notification_text, parse_mode="HTML")
+
     if text.startswith("#TICK-"):
         ticket_r = tickets_col.find_one({"ticket_id": text})
         if not ticket_r:
