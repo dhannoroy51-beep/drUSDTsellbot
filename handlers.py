@@ -2385,25 +2385,21 @@ async def _handle_callback_part1(update, context):
         network_label = {"BEP-20": "BSC (BEP-20)", "Polygon": "Polygon PoS", "Aptos": "Aptos Mainnet"}[net]
         safe_address = escape(str(info), quote=True)
         rich_html = (
-            f"🌐 <b>ⒹⓇ {escape(net)} PAYMENT DETAILS</b>\n"
-            "━━━━━━━━━━━━━━━━━━\n\n"
-            f"💰 <b>পরিমাণ:</b> <code>{escape(str(amt))} USDT</code>\n"
-            f"🔗 <b>নেটওয়ার্ক:</b> <b>{escape(network_label)}</b>\n\n"
-            f"📥 <b>{escape(net)} Receiving Address</b>\n"
-            f'<p><mark><tg-button type="copy_text" text="{safe_address}">{safe_address}</tg-button></mark></p>\n'
-            "━━━━━━━━━━━━━━━━━━\n"
-            "📲 <b>পেমেন্ট পাঠানোর নিয়ম</b>\n\n"
-            "১. উপরের Copy আইকনে চাপ দিয়ে Address কপি করুন।\n"
-            "২. আপনার Wallet/Exchange-এর <b>Send বা Withdraw</b> অপশনে যান।\n"
-            "৩. Coin হিসেবে <b>USDT</b> এবং Network হিসেবে "
-            f"<b>{escape(network_label)}</b> নির্বাচন করুন।\n"
-            "৪. কপি করা সম্পূর্ণ Address পেস্ট করুন।\n"
-            f"৫. সব তথ্য যাচাই করে <b>{escape(str(amt))} USDT</b> পাঠিয়ে দিন।\n\n"
-            "⚠️ <b>গুরুত্বপূর্ণ সতর্কতা</b>\n"
-            "• সঠিক Network ছাড়া USDT পাঠাবেন না।\n"
-            "• Network Fee আপনার নিজ দায়িত্বে পরিশোধ করতে হবে।\n"
-            "• নির্ধারিত Amount-এর কম বা বেশি পাঠালে Auto Verification ব্যর্থ হতে পারে।\n\n"
-            "✅ <b>পেমেন্ট পাঠানো শেষ হলে নিচের ✓ Done বাটনে চাপুন।</b>"
+            f"<p><b>🌐 ⒹⓇ {escape(net)} Network/Chain</b></p>"
+            f"<p><b>Amount to Pay:</b> <code>{escape(str(amt))} USDT</code><br/>"
+            f"<b>Network:</b> <b>{escape(network_label)}</b></p>"
+            f"<p><b>{escape(net)} Address:</b></p>"
+            f'<p><pre><tg-button type="copy_text" text="{safe_address}">0xfe3a600bd*****7ac17c2a7fa33</tg-button><pre></p>'
+            "<p>📲 <b>কীভাবে পাঠাবেন:</b><br/>"
+            "১. Address-এর পাশের Copy আইকনে চাপ দিয়ে Address কপি করুন।<br/>"
+            "২. আপনার Wallet/Exchange-এর Send/Withdraw অপশনে যান।<br/>"
+            f"৩. USDT নির্বাচন করে <code>{escape(net)}</code> Network/Chain নির্বাচন করুন।<br/>"
+            "৪. কপি করা Address টি সঠিকভাবে পেস্ট করুন।<br/>"
+            f"৫. সবকিছু সঠিক থাকলে <b>{escape(str(amt))} USDT</b> পাঠিয়ে দিন।</p>"
+            "<p>⚠️ <b>সতর্কতা:</b><br/>"
+            "• Network fee সম্পূর্ণ আপনার।<br/>"
+            "• কম/বেশি Amount পাঠালে Verification ব্যর্থ হবে।</p>"
+            "<p>পাঠানো শেষ হলে নিচে ✓ Done বাটনে চাপুন।</p>"
         )
 
         # Bot API 10.3 Rich Messages support inline copy buttons inside message text.
