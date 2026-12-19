@@ -1,12 +1,10 @@
 """Application entry point for the DR Sell Bot.
-
 Render Start Command: python main.py
 MongoDB remains the persistent data store; Redis is optional.
 """
 import asyncio
 import logging
 import os
-from threading import Thread
 
 from telegram import Update
 from telegram.ext import (
@@ -16,8 +14,8 @@ from telegram.ext import (
     MessageHandler,
     filters,
 )
-
 from config import BOT_TOKEN
+
 if not BOT_TOKEN:
     raise RuntimeError("BOT_TOKEN environment variable is required.")
 
@@ -50,30 +48,25 @@ logging.basicConfig(
 )
 log = logging.getLogger("drsellbot")
 
-
 async def _post_init(application: Application) -> None:
-    """Start the existing background worker and Render health endpoint."""
+    """Start the existing background worker."""
     application.create_task(
         auto_wallet_transfer_worker(application),
         name="auto-wallet-transfer-worker",
     )
-    flask_thread = Thread(target=run_flask, name="render-health-server", daemon=True)
-    flask_thread.start()
-    log.info("Flask health server thread started")
-
+    log.info("Background worker started - Flask removed for Webhook")
 
 async def _post_shutdown(application: Application) -> None:
     log.info("DR Sell Bot is shutting down")
 
-
 async def _on_error(update: object, context) -> None:
     log.exception("Unhandled Telegram update error", exc_info=context.error)
-
 
 def build_application() -> Application:
     application = (
         Application.builder()
         .token(BOT_TOKEN)
+        .concurrent_updates(True)  # একসাথে অনেক ইউজারকে রিপ্লাই দিবে
         .post_init(_post_init)
         .post_shutdown(_post_shutdown)
         .build()
@@ -111,19 +104,33 @@ def build_application() -> Application:
     application.add_error_handler(_on_error)
     return application
 
-
 def main() -> None:
     log.info("Starting DR Sell Bot...")
     setup_db()
     log.info("MongoDB connection and indexes are ready")
-
     application = build_application()
-    application.run_polling(
-        allowed_updates=Update.ALL_TYPES,
-        drop_pending_updates=False,
-        close_loop=True,
-    )
 
+    WEBHOOK_URL = os.getenv("WEBHOOK_URL")  # যেমন: https://drusdt...onrender.com
+    PORT = int(os.getenv("PORT", 10000))
+
+    if WEBHOOK_URL:
+        # FAST WAY - Webhook (Render-এ এটাই চলবে)
+        log.info(f"Starting in WEBHOOK mode on port {PORT}")
+        application.run_webhook(
+            listen="0.0.0.0",
+            port=PORT,
+            url_path=BOT_TOKEN,
+            webhook_url=f"{WEBHOOK_URL}/{BOT_TOKEN}",
+            allowed_updates=Update.ALL_TYPES,
+            drop_pending_updates=True,  # পুরোনো জমে থাকা মেসেজ ফেলে দিবে
+        )
+    else:
+        # লোকালে টেস্ট করার জন্য Polling
+        log.info("Starting in POLLING mode (no WEBHOOK_URL)")
+        application.run_polling(
+            allowed_updates=Update.ALL_TYPES,
+            drop_pending_updates=True,
+        )
 
 if __name__ == "__main__":
     main()
