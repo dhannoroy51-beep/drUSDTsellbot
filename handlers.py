@@ -20,6 +20,7 @@ from threading import Thread
 from flask import Flask
 from pymongo.errors import DuplicateKeyError
 from telegram import (
+    CopyTextButton,
     InlineKeyboardButton,
     InlineKeyboardMarkup,
     InputMediaPhoto,
@@ -2378,6 +2379,7 @@ async def _handle_callback_part1(update, context):
         context.user_data.update({"network": net, "address": info, "step": "await_done"})
         amt = context.user_data.get("amount", "0")
         kb = InlineKeyboardMarkup([
+            [InlineKeyboardButton(text=info, copy_text=CopyTextButton(text=info))],
             [InlineKeyboardButton("✓ Done", style="success", callback_data="done")],
             [InlineKeyboardButton("✕ Cancel", style="danger", callback_data="cancel")],
         ])
@@ -2387,9 +2389,9 @@ async def _handle_callback_part1(update, context):
             f"<b>🌐 ⒹⓇ {escape(net)} Network/Chain</b>\n\n"
             f"<b>Amount to Pay:</b> <code>{amt} USDT</code>\n"
             f"<b>Network:</b> <b>{network_label}</b>\n\n"
-            f"<b>{escape(net)} Address:</b>\n<pre>{escape(str(info))}</pre>\n\n"
+            f"<b>{escape(net)} Address:</b>\n\n"
             f"📲 <b>কীভাবে পাঠাবেন:</b>\n"
-            f"১. Address এর উপর হালকা চাপ দিয়ে Copy করুন।\n"
+            f"১. উপরের Address Copy বাটনে চাপ দিয়ে Address কপি করুন।\n"
             f"২. আপনার Wallet/Exchange-এর Send/Withdraw অপশনে যান।\n"
             f"৩. USDT নির্বাচন করে <code>{escape(net)}</code> Network/Chain নির্বাচন করুন।\n"
             f"৪. কপি করা Address টি সঠিকভাবে পেস্ট করুন।\n"
