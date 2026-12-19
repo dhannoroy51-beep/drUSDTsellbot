@@ -178,6 +178,49 @@ def _detect_transaction_on_other_chain(current_network: str, tx_hash: str, amoun
     return probes[0] if probes else None
 
 
+
+def _format_auto_admin_notification(
+    *, network, order_id, user_id, username, full_name, amount, total_bdt,
+    receiving_address, tx_hash, verification=None, status, reason, timestamp,
+):
+    """Render automatic-order notifications in one consistent serial layout."""
+    result = verification or {}
+    network_labels = {
+        "BEP-20": "BEP-20 (BSC / Chain ID 56)",
+        "Polygon": "Polygon PoS (Chain ID 137)",
+        "Plasma": "Plasma Mainnet (Chain ID 9745)",
+    }
+    token_contract = result.get("token_contract") or "N/A"
+    sender = result.get("from_address") or "N/A"
+    confirmations = result.get("confirmations")
+    if confirmations is None:
+        confirmations = "N/A"
+    safe_status = escape(str(status))
+    return (
+        f"🌐 <b>{escape(str(network))} ORDER — {safe_status}</b>\n"
+        f"📦 <b>Order ID:</b> <code>#{escape(str(order_id))}</code>\n\n"
+        "👤 <b>USER INFORMATION</b>\n"
+        f"🆔 <b>User ID:</b> <code>{escape(str(user_id or 'N/A'))}</code>\n"
+        f"🏷️ <b>Username:</b> @{escape(str(username or 'N/A').lstrip('@'))}\n"
+        f"👤 Name: <b>{escape(str(full_name or 'N/A'))}</b>\n\n"
+        "💰 <b>PAYMENT INFORMATION</b>\n"
+        f"💵 <b>Amount:</b> <code>{escape(str(amount if amount is not None else 'N/A'))} USDT</code>\n"
+        f"💴 <b>Total BDT:</b> <code>৳{escape(str(total_bdt if total_bdt is not None else 'N/A'))}</code>\n\n"
+        "🔍 <b>TRANSACTION VERIFICATION</b>\n"
+        f"🌐 <b>Network:</b> <i>{escape(network_labels.get(str(network), str(network)))}</i>\n"
+        f"🪙 <b>Token Contract:</b> <tg-button type='copy_text' text='{escape(str(token_contract))}'>{escape(str(token_contract))}</tg-button>\n"
+        f"📥 <b>Receiving Address:</b> <tg-button type='copy_text' text='{escape(str(receiving_address or 'N/A'))}'>{escape(str(receiving_address or 'N/A'))}</tg-button>\n"
+        f"🔢 <b>Confirmations:</b> <code>{escape(str(confirmations))}</code>\n\n"
+        "🔗 <b>TRANSACTION DETAILS</b>\n"
+        f"📤 <b>Sender:</b> <tg-button type='copy_text' text='{escape(str(sender))}'>{escape(str(sender))}</tg-button>\n"
+        f"🔗 <b>TxID/Hash:</b>\n<pre><tg-button type='copy_text' text='{escape(str(tx_hash or 'N/A'))}'>{escape(str(tx_hash or 'N/A'))}</tg-button></pre>\n\n"
+        "📋 <b>FINAL RESULT</b>\n"
+        f"📌 <b>Status:</b> <b>{safe_status}</b>\n"
+        f"💬 <b>Reason:</b> {escape(str(reason or 'Verification result unavailable.'))}\n"
+        f"⏱️ <b>Time:</b> <code>{escape(str(timestamp or 'N/A'))}</code>"
+    )
+
+
 def _format_auto_rejection_caption(order_id, reason: str, network: str | None = None) -> str:
     """Build a consistent, readable user-facing auto-verification rejection."""
     raw = str(reason or "Transaction যাচাই করা যায়নি।").strip()
@@ -702,25 +745,18 @@ async def bep20_auto_verification_worker(application):
                     except Exception:
                         log.exception("Could not send auto-approval notice for BEP-20 order #%s", row["id"])
                     try:
-                        await application.bot.send_message(
-                            ADMIN_ID,
-                            f"🌐 <b>{escape(row.get('network', 'EVM'))} ORDER — AUTO APPROVED ✅</b>\n"
-                            f"📦 <b>Order ID:</b> <code>#{row['id']}</code>\n\n"
-                            f"👤 <b>User ID:</b> <code>{row.get('user_id', 'N/A')}</code>\n"
-                            f"🏷️ <b>Username:</b> @{escape(str(row.get('username') or 'N/A'))}\n"
-                            f"💰 <b>Amount:</b> <code>{row.get('amount')} USDT</code>\n"
-                            f"💵 <b>Total BDT:</b> <code>৳{row.get('total_bdt')}</code>\n\n"
-                            f"🌐 <b>Network:</b> <code>{escape(str(row.get('network', 'EVM')))}</code>\n"
-                            f"📨 <b>Receiving Address:</b> <code>{escape(str(row.get('address', 'N/A')))}</code>\n"
-                            f"🔗 <b>TxID/Hash:</b>\n<code>{escape(str(row.get('txid', '')))}</code>\n"
-                            f"🔢 <b>Confirmations:</b> <code>{result.get('confirmations', 0)}</code>\n\n"
-                            f"📌 <b>Status:</b> <b>Auto Approved ✅</b>\n"
-                            f"💬 <b>Reason:</b> Payment verified successfully.\n"
-                            f"🕒 <b>Time:</b> <code>{escape(str(get_bd_time()))}</code>",
-                            parse_mode="HTML",
+                        admin_notification = _format_auto_admin_notification(
+                            network=row.get("network", "EVM"), order_id=row.get("id"),
+                            user_id=row.get("user_id"), username=row.get("username"),
+                            full_name=row.get("full_name") or row.get("name"),
+                            amount=row.get("amount"), total_bdt=row.get("total_bdt"),
+                            receiving_address=row.get("address"), tx_hash=row.get("txid"),
+                            verification=result, status="AUTO APPROVED ✅",
+                            reason="Payment verified successfully.", timestamp=get_bd_time(),
                         )
+                        await application.bot.send_message(ADMIN_ID, admin_notification, parse_mode="HTML")
                     except Exception:
-                        pass
+                        log.exception("Could not send auto-approval admin notification for order #%s", row.get("id"))
                     log_admin_action(
                         0, "DR Sell Bot Auto Verifier", str(row["id"]), str(row.get("txid", "")),
                         str(row.get("network", "EVM")) + " Auto Approved", str(row.get("amount", "0")),
@@ -748,23 +784,18 @@ async def bep20_auto_verification_worker(application):
                     except Exception:
                         log.exception("Could not send auto-rejection notice for BEP-20 order #%s", row["id"])
                     try:
-                        await application.bot.send_message(
-                            ADMIN_ID,
-                            f"🌐 <b>{escape(row.get('network', 'EVM'))} ORDER — AUTO REJECTED ❌</b>\n"
-                            f"📦 <b>Order ID:</b> <code>#{row['id']}</code>\n\n"
-                            f"👤 <b>User ID:</b> <code>{row.get('user_id', 'N/A')}</code>\n"
-                            f"🏷️ <b>Username:</b> @{escape(str(row.get('username') or 'N/A'))}\n"
-                            f"💰 <b>Amount:</b> <code>{row.get('amount')} USDT</code>\n"
-                            f"💵 <b>Total BDT:</b> <code>৳{row.get('total_bdt')}</code>\n\n"
-                            f"🌐 <b>Network:</b> <code>{escape(str(row.get('network', 'EVM')))}</code>\n"
-                            f"🔗 <b>TxID/Hash:</b>\n<code>{escape(str(row.get('txid', '')))}</code>\n\n"
-                            f"📌 <b>Status:</b> <b>Auto Rejected ❌</b>\n"
-                            f"💬 <b>Reason:</b>\n<code>{escape(str(reason))}</code>\n"
-                            f"🕒 <b>Time:</b> <code>{escape(str(get_bd_time()))}</code>",
-                            parse_mode="HTML",
+                        admin_notification = _format_auto_admin_notification(
+                            network=row.get("network", "EVM"), order_id=row.get("id"),
+                            user_id=row.get("user_id"), username=row.get("username"),
+                            full_name=row.get("full_name") or row.get("name"),
+                            amount=row.get("amount"), total_bdt=row.get("total_bdt"),
+                            receiving_address=row.get("address"), tx_hash=row.get("txid"),
+                            verification=result, status="AUTO REJECTED ❌",
+                            reason=reason, timestamp=get_bd_time(),
                         )
+                        await application.bot.send_message(ADMIN_ID, admin_notification, parse_mode="HTML")
                     except Exception:
-                        pass
+                        log.exception("Could not send auto-rejection admin notification for order #%s", row.get("id"))
                     log_admin_action(
                         0, "DR Sell Bot Auto Verifier", str(row["id"]), str(row.get("txid", "")),
                         str(row.get("network", "EVM")) + " Auto Rejected", str(row.get("amount", "0")),
@@ -2635,19 +2666,18 @@ async def handle_text_or_photo(update: Update, context: ContextTypes.DEFAULT_TYP
                     str(data["amount"]), str(data["total_bdt"]), audit_logs_col,
                 )
                 try:
-                    await context.bot.send_message(
-                        ADMIN_ID,
-                        f"⚠️ <b>{escape(data['network'])} ORDER — AUTO REJECTED</b>\n\n"
-                        f"Order ID: <code>#{oid}</code>\n"
-                        f"User ID: <code>{user.id}</code>\n"
-                        f"Amount: <code>{escape(str(data['amount']))} USDT</code>\n"
-                        f"TxHash: <code>{escape(proof_text)}</code>\n"
-                        f"Reason: <b>{escape(reason)}</b>\n"
-                        "Note: Hash was not marked as approved and may be retried in a new order.",
-                        parse_mode="HTML",
+                    admin_notification = _format_auto_admin_notification(
+                        network=data["network"], order_id=oid, user_id=user.id,
+                        username=user.username, full_name=user.full_name,
+                        amount=data["amount"], total_bdt=data["total_bdt"],
+                        receiving_address=data.get("address"), tx_hash=proof_text,
+                        verification=verification, status="AUTO REJECTED ❌",
+                        reason=reason + " Hash approved হিসেবে reserve হয়নি; একই TxID দিয়ে পুনরায় যাচাই করা যাবে।",
+                        timestamp=bd_time,
                     )
+                    await context.bot.send_message(ADMIN_ID, admin_notification, parse_mode="HTML")
                 except Exception:
-                    log.exception("Could not notify admin about inconclusive BEP-20 order #%s", oid)
+                    log.exception("Could not notify admin about inconclusive order #%s", oid)
                 pending_reject_caption = _format_auto_rejection_caption(oid, reason, data["network"])
                 context.user_data.clear()
                 if tx_ui:
@@ -2722,29 +2752,20 @@ async def handle_text_or_photo(update: Update, context: ContextTypes.DEFAULT_TYP
                 str(data["total_bdt"]), audit_logs_col,
             )
 
-            # One plain notification only: no inline buttons, no Pending request.
-            admin_txt = (
-                f"<b>🌐 {escape(data['network'])} ORDER — {admin_status}</b>\n\n"
-                f"📦 Order ID: <code>#{oid}</code>\n"
-                f"👤 User ID: <code>{user.id}</code>\n"
-                f"🏷️ Username: <b>@{escape(user.username or 'N/A')}</b>\n"
-                f"👤 Name: <b>{escape(user.full_name or 'N/A')}</b>\n"
-                f"💰 Amount: <code>{escape(str(data['amount']))} USDT</code>\n"
-                f"💵 Total BDT: <code>৳{escape(str(data['total_bdt']))}</code>\n"
-                f"🌐 Network: <b>{ {'BEP-20': 'BEP-20 (BSC / Chain ID 56)', 'Polygon': 'Polygon PoS (Chain ID 137)', 'Plasma': 'Plasma Mainnet (Chain ID 9745)'}[data['network']] }</b>\n"
-                f"🪙 Token Contract:\n<code>{escape(str(verification.get('token_contract', 'USDT BSC')))}</code>\n"
-                f"🔗 TxID/Hash:\n<code>{escape(proof_text)}</code>\n"
-                f"📤 Sender:\n<code>{escape(str(verification.get('from_address', 'N/A')))}</code>\n"
-                f"📥 Your Receiving Address:\n<code>{escape(str(data.get('address', 'N/A')))}</code>\n"
-                f"🔢 Confirmations: <code>{escape(str(verification.get('confirmations', 'N/A')))}</code>\n"
-                f"📌 Status: <b>{admin_status}</b>\n"
-                f"💬 Reason: <b>{escape('Payment verified successfully.' if is_verified else reject_reason)}</b>\n"
-                f"⏱️ Time: <i>{escape(bd_time)}</i>"
+            # Keep all automatic order notifications in the same serial layout.
+            admin_txt = _format_auto_admin_notification(
+                network=data["network"], order_id=oid, user_id=user.id,
+                username=user.username, full_name=user.full_name,
+                amount=data["amount"], total_bdt=data["total_bdt"],
+                receiving_address=data.get("address"), tx_hash=proof_text,
+                verification=verification, status=admin_status,
+                reason="Payment verified successfully." if is_verified else reject_reason,
+                timestamp=bd_time,
             )
             try:
                 await context.bot.send_message(ADMIN_ID, admin_txt, parse_mode="HTML")
             except Exception:
-                log.exception("Could not notify admin about BEP-20 order #%s", oid)
+                log.exception("Could not notify admin about order #%s", oid)
 
             if is_verified:
                 context.user_data.clear()
