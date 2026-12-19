@@ -47,8 +47,8 @@ CHANNEL_ID = os.getenv("CHANNEL_ID", "-1003760112794").strip()
 
 CHANNEL_INVITE_LINK = "https://t.me/drSellChannel"
 FAQ_HOW_TO_SELL_LINK = "https://t.me/drSellChannel/292"
-FAQ_GMAIL_FARM_LINK = "https://t.me/drSellChannel/267"
-FAQ_PAYMENT_PROOF_LINK = "https://t.me/drSellChannel/294?single"
+FAQ_GMAIL_FARM_LINK = "https://t.me/drSellChannel/312"
+FAQ_PAYMENT_PROOF_LINK = "https://t.me/drSellChannel/294"
 
 # =====================================
 # PRIVACY POLICY
