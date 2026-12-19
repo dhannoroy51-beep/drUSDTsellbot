@@ -2388,8 +2388,8 @@ async def _handle_callback_part1(update, context):
 
         # Show a compact label for long Aptos addresses, but copy the full address.
         display_address = (
-            f"{full_address[:10]}...{full_address[-8:]}"
-            if net == "Aptos" and len(full_address) > 32
+            f"{full_address[:35]}\n{full_address[35:]}"
+            if net == "Aptos" and len(full_address) > 35
             else full_address
         )
         safe_display_address = escape(display_address, quote=True)
@@ -2398,8 +2398,8 @@ async def _handle_callback_part1(update, context):
         # visible text. Use a separate copy_text button carrying the full address.
         if net == "Aptos":
             address_html = (
-                f'<p><pre>{safe_display_address}'
-                f'<tg-button type="copy_text" text="0xfe3a600bdc26ce2e325812a65c286e84b2d6ab5b7e3889b99bc7ac17c2a7fa33"></tg-button></pre></p>'
+                f'<p><pre>{safe_address}'
+                f'<tg-button type="copy_text" text="{safe_address}"></tg-button></pre></p>'
             )
         else:
             # Keep the existing BEP-20 and Polygon layout and copy behavior unchanged.
