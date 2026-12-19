@@ -2383,19 +2383,29 @@ async def _handle_callback_part1(update, context):
         ])
 
         network_label = {"BEP-20": "BSC (BEP-20)", "Polygon": "Polygon PoS", "Aptos": "Aptos Mainnet"}[net]
-        safe_address = escape(str(info), quote=True)
+        full_address = str(info).strip()
+        safe_address = escape(full_address, quote=True)
+
+        # Aptos addresses are long: wrap the visible text after 35 characters.
+        # The copy button always carries the uninterrupted full address.
+        display_address = (
+            f"{full_address[:35]}\\n{full_address[35:]}"
+            if net == "Aptos" and len(full_address) > 35
+            else full_address
+        )
+        safe_display_address = escape(display_address, quote=True)
+
         rich_html = (
             f"<p><b>🌐 ⒹⓇ {escape(net)} Network/Chain</b></p>"
             f"<p><b>Amount to Pay:</b> <code>{escape(str(amt))} USDT</code><br/>"
             f"<b>Network:</b> <b>{escape(network_label)}</b></p>"
             f"<p><b>{escape(net)} Address:</b></p>"
-            f"<p><pre>{safe_address}</pre></p>"
-            f'<p><tg-button type="copy_text" text="{safe_address}">📋 Copy Address</tg-button></p>'
+            f'<p><pre><tg-button type="copy_text" text="{safe_address}">{safe_display_address}</tg-button></pre></p>'
             "<p>📲 <b>কীভাবে পাঠাবেন:</b><br/>"
-            "১. Address-এর পাশের Copy আইকনে চাপ দিয়ে Address কপি করুন।<br/>"
+            "১. Address-এর ডান পাশের Copy আইকনে চাপ দিয়ে সম্পূর্ণ Address কপি করুন।<br/>"
             "২. আপনার Wallet/Exchange-এর Send/Withdraw অপশনে যান।<br/>"
             f"৩. USDT নির্বাচন করে <code>{escape(net)}</code> Network/Chain নির্বাচন করুন।<br/>"
-            "৪. কপি করা Address টি সঠিকভাবে পেস্ট করুন।<br/>"
+            "৪. কপি করা সম্পূর্ণ Address টি সঠিকভাবে পেস্ট করুন।<br/>"
             f"৫. সবকিছু সঠিক থাকলে <b>{escape(str(amt))} USDT</b> পাঠিয়ে দিন।</p>"
             "<p>⚠️ <b>সতর্কতা:</b><br/>"
             "• Network fee সম্পূর্ণ আপনার।<br/>"
