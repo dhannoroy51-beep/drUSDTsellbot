@@ -2389,7 +2389,7 @@ async def _handle_callback_part1(update, context):
         # Aptos addresses are long: wrap the visible text after 35 characters.
         # The copy button always carries the uninterrupted full address.
         display_address = (
-            f"{full_address[:35]}\\n{full_address[35:]}"
+            f"{full_address[:35]}\n{full_address[35:]}"
             if net == "Aptos" and len(full_address) > 35
             else full_address
         )
