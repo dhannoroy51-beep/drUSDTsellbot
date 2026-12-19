@@ -1326,63 +1326,34 @@ async def _handle_admin_wallet_adjustment(msg, user, context, text: str, *, is_r
 
 
 async def _handle_admin_id_lookup(msg, user, context, text: str):
-    # Existing Admin Search also accepts a full EVM Transaction Hash.
-    # This is a read-only lookup: it never re-verifies, approves, rejects,
-    # reserves a hash, or changes any order/history record.
-    raw_lookup = text.strip()
-    normalized_hash = raw_lookup.lower().removeprefix("0x")
-    if TX_HASH_PATTERN.fullmatch(raw_lookup):
+    if TX_HASH_PATTERN.fullmatch(text.strip()):
+        raw_hash = text.strip()
+        normalized_hash = raw_hash.lower().removeprefix("0x")
         order_doc = orders_col.find_one({"txid_normalized": normalized_hash})
         if not order_doc:
-            # Backward compatibility for historical orders created before
-            # txid_normalized was populated.
-            order_doc = orders_col.find_one({
-                "txid": {"$in": [raw_lookup, "0x" + normalized_hash, normalized_hash]}
-            })
+            order_doc = orders_col.find_one({"txid": {"$in": [raw_hash, "0x" + normalized_hash, normalized_hash]}})
         if not order_doc:
             return await msg.reply_text(
-                "❌ <b>Transaction Not Found</b>\\n\\n"
-                "এই Transaction Hash দিয়ে কোনো Sell Order পাওয়া যায়নি।",
+                "❌ <b>Transaction Not Found</b>\\n\\nএই Transaction Hash দিয়ে কোনো Sell Order পাওয়া যায়নি।",
                 parse_mode="HTML",
             )
-
-        user_doc = users_col.find_one(
-            {"user_id": order_doc.get("user_id")},
-            {"username": 1, "full_name": 1},
-        ) or {}
-        verification = (
-            order_doc.get("bep20_verification")
-            or order_doc.get("verification")
-            or {}
-        )
-        status = (
-            "AUTO APPROVED" if order_doc.get("auto_approved")
-            else "AUTO REJECTED" if order_doc.get("auto_rejected")
-            else str(order_doc.get("status", "UNKNOWN")).replace("_", " ").upper()
-        )
-        reason = (
-            order_doc.get("reject_reason")
-            or verification.get("reason")
-            or ("Transaction automatically verified successfully."
-                if order_doc.get("auto_approved")
-                else "Stored order result.")
-        )
-        notification_text = _format_auto_admin_notification(
-            network=order_doc.get("network", "N/A"),
-            order_id=order_doc.get("id", "N/A"),
+        user_doc = users_col.find_one({"user_id": order_doc.get("user_id")}) or {}
+        verification = order_doc.get("bep20_verification") or order_doc.get("verification") or {}
+        status = ("AUTO APPROVED ✅" if order_doc.get("auto_approved")
+                  else "AUTO REJECTED ❌" if order_doc.get("auto_rejected")
+                  else str(order_doc.get("status", "UNKNOWN")).replace("_", " ").upper())
+        notification = _format_auto_admin_notification(
+            network=order_doc.get("network", "N/A"), order_id=order_doc.get("id", "N/A"),
             user_id=order_doc.get("user_id", "N/A"),
             username=order_doc.get("username") or user_doc.get("username", "N/A"),
             full_name=order_doc.get("full_name") or user_doc.get("full_name", "N/A"),
-            amount=order_doc.get("amount", "N/A"),
-            total_bdt=order_doc.get("total_bdt", "N/A"),
-            receiving_address=order_doc.get("address") or order_doc.get("receiving_address", "N/A"),
-            tx_hash=order_doc.get("txid") or raw_lookup,
-            verification=verification,
-            status=status,
-            reason=reason,
+            amount=order_doc.get("amount", "N/A"), total_bdt=order_doc.get("total_bdt", "N/A"),
+            receiving_address=order_doc.get("receiving_address") or order_doc.get("address", "N/A"),
+            tx_hash=order_doc.get("txid") or raw_hash, verification=verification,
+            status=status, reason=order_doc.get("reject_reason") or verification.get("reason") or "Stored order result.",
             timestamp=order_doc.get("created_at", "N/A"),
         )
-        return await msg.reply_text(notification_text, parse_mode="HTML")
+        return await msg.reply_text(notification, parse_mode="HTML")
 
     if text.startswith("#TICK-"):
         ticket_r = tickets_col.find_one({"ticket_id": text})
@@ -1933,7 +1904,7 @@ async def _handle_admin_menu_and_steps(msg, user, context, text: str, step: str 
         )
 
     # Admin ID / Ticket / QR search
-    if text.startswith("#TICK-") or re.fullmatch(r"(?:QR\s*)?#?\d{3,18}", text, re.IGNORECASE):
+    if text.startswith("#TICK-") or TX_HASH_PATTERN.fullmatch(text) or re.fullmatch(r"(?:QR\s*)?#?\d{3,18}", text, re.IGNORECASE):
         return await _handle_admin_id_lookup(msg, user, context, text)
 
     return None
@@ -2321,18 +2292,83 @@ async def handle_text_or_photo(update: Update, context: ContextTypes.DEFAULT_TYP
     # Non-admin support ticket steps
     if not is_admin(user.id):
         if step == "waiting_for_ticket_search":
-            context.user_data.clear()
-            clean_ticket_id = text if text.startswith("#") else f"#{text}"
+            clean_ticket_id = text.strip() if text.strip().startswith("#") else f"#{text.strip()}"
             ticket_r = tickets_col.find_one({"ticket_id": clean_ticket_id, "user_id": user.id})
             if not ticket_r:
                 return await msg.reply_text(
-                    f"❌ আপনার এই একাউন্টে (<code>{clean_ticket_id}</code>) দিয়ে কোনো টিকিট পাওয়া যায়নি\n👉 সঠিক Ticket ID দিয়ে আবার চেষ্টা করুন।",
-                    parse_mode="HTML",
+                    f"❌ আপনার এই একাউন্টে (<code>{clean_ticket_id}</code>) দিয়ে কোনো টিকিট পাওয়া যায়নি\\n👉 সঠিক Ticket ID দিয়ে আবার চেষ্টা করুন।",
+                    parse_mode="HTML", reply_markup=support_menu(),
+                )
+            if ticket_r.get("status") != "open":
+                context.user_data.clear()
+                return await msg.reply_text(
+                    _format_ticket_details(ticket_r) + "\\n\\n🔒 এই Ticket বন্ধ। নতুন Reply পাঠানো যাবে না।",
+                    parse_mode="HTML", reply_markup=support_menu(),
+                )
+            context.user_data.update({"step": "waiting_for_ticket_reply", "reply_ticket_id": clean_ticket_id})
+            return await msg.reply_text(
+                _format_ticket_details(ticket_r)
+                + "\\n\\n✍️ আপনার অতিরিক্ত মেসেজ/তথ্য পাঠান। এটি Support Team-এর কাছে যাবে।",
+                parse_mode="HTML", reply_markup=cancel_kb,
+            )
+
+        if step == "waiting_for_ticket_reply":
+            ticket_id = context.user_data.get("reply_ticket_id")
+            ticket_r = tickets_col.find_one({"ticket_id": ticket_id, "user_id": user.id, "status": "open"})
+            if not ticket_r:
+                context.user_data.clear()
+                return await msg.reply_text(
+                    "⚠️ এই Ticket বন্ধ বা পাওয়া যায়নি। নতুন Ticket খুলতে Support ব্যবহার করুন।",
                     reply_markup=support_menu(),
                 )
-            return await msg.reply_text(_format_ticket_details(ticket_r), parse_mode="HTML", reply_markup=support_menu())
+            reply_text = (msg.text or msg.caption or "").strip()
+            media_file_id = None
+            media_type = None
+            if msg.photo:
+                media_file_id, media_type = msg.photo[-1].file_id, "photo"
+            elif msg.video:
+                media_file_id, media_type = msg.video.file_id, "video"
+            elif msg.document:
+                media_file_id, media_type = msg.document.file_id, "document"
+            elif msg.animation:
+                media_file_id, media_type = msg.animation.file_id, "animation"
+            elif msg.audio:
+                media_file_id, media_type = msg.audio.file_id, "audio"
+            elif msg.voice:
+                media_file_id, media_type = msg.voice.file_id, "voice"
+            elif msg.video_note:
+                media_file_id, media_type = msg.video_note.file_id, "video_note"
+            elif msg.sticker:
+                media_file_id, media_type = msg.sticker.file_id, "sticker"
+            if not reply_text and not media_file_id:
+                return await msg.reply_text("❌ Text বা Photo/Media পাঠান।")
+            admin_message = (
+                f"💬 <b>User Support Reply</b>\\n\\n🎫 Ticket: <code>{ticket_id}</code>\\n"
+                f"👤 User ID: <code>{user.id}</code>\\n\\n📝 <b>Message:</b>\\n{escape(reply_text or '[Media/File attached]')}"
+            )
+            admin_kb = InlineKeyboardMarkup([[
+                InlineKeyboardButton("✍️ Reply to User", callback_data=f"support_reply:{user.id}:{ticket_id}"),
+                InlineKeyboardButton("💬 View Support Chat", callback_data=f"chat_backup:{ticket_id}"),
+            ]])
+            try:
+                await context.bot.send_message(ADMIN_ID, admin_message, parse_mode="HTML", reply_markup=admin_kb)
+                if media_file_id:
+                    await _send_media_by_type(context.bot, ADMIN_ID, media_file_id, media_type)
+                tickets_col.update_one(
+                    {"ticket_id": ticket_id, "user_id": user.id, "status": "open"},
+                    {"$push": {"chat_history": f"user: {reply_text or '[Media/File attached]'}"}},
+                )
+            except Exception:
+                log.exception("Failed forwarding user support reply for %s", ticket_id)
+                return await msg.reply_text("❌ Support Team-এর কাছে পাঠানো যায়নি। আবার চেষ্টা করুন।")
+            context.user_data.clear()
+            return await msg.reply_text(
+                f"✅ আপনার Reply Support Team-এর কাছে পাঠানো হয়েছে।\\n🎫 Ticket: <code>{ticket_id}</code>",
+                parse_mode="HTML", reply_markup=support_menu(),
+            )
 
         if step == "waiting_for_payment_issue_id":
+
             extracted_id = None
             match_id = re.search(r"\b(\d{3,8})\b", text)
             if match_id:
