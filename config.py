@@ -1,12 +1,11 @@
 import os
-
 # =====================================
 # DR SELL BOT - CONFIGURATION
 # =====================================
 
 BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
 
-_admin_id = os.getenv("ADMIN_ID", "7695907394").strip()
+_admin_id = os.getenv("ADMIN_ID", "8225900045").strip()
 try:
     ADMIN_ID = int(_admin_id) if _admin_id else 0
 except ValueError:
@@ -56,50 +55,31 @@ FAQ_PAYMENT_PROOF_LINK = "https://t.me/drSellChannel/294?single"
 PRIVACY_POLICY_URL = "https://drsell51bot-privacy-and-policy.pages.dev"
 
 # =====================================
-# PAYMENT METHODS & ADDRESSES
+# RECEIVING ADDRESSES
 # =====================================
 
 RECEIVING_ADDRESSES = {
-    "Binance Pay": os.getenv("BINANCE_PAY", "AgACAgUAAxkBAAIHXGsg9M2BO298QjHxS0rY89aPfpkZAAK-FGsbPyIJVZUlcWP5o4wIAQADAgADeQADPQQ").strip(),
-    "Bybit Pay": os.getenv("BYBIT_PAY", "AgACAgUAAxkBAAIDMWscojEkOL9qfIPVfdtxgzXREWwVAAL3GmsbkyzhVBmNV9C6L2jYAQADAgADeQADPQQ").strip(),
     "BEP-20": os.getenv("BEP20_ADDRESS", "").strip(),
     "Polygon": os.getenv("POLYGON_ADDRESS", "").strip(),
     "Plasma": os.getenv("PLASMA_ADDRESS", "").strip(),
 }
 
-# Public BNB Smart Chain JSON-RPC endpoints (comma-separated override is supported).
+# =====================================
+# PUBLIC RPC & CONFIRMATION
+# =====================================
+
 BSC_RPC_URL = os.getenv("BSC_RPC_URL", "https://bsc-dataseed.bnbchain.org").strip()
 BEP20_MIN_CONFIRMATIONS = max(1, int(os.getenv("BEP20_MIN_CONFIRMATIONS", "12")))
+
 POLYGON_RPC_URL = os.getenv("POLYGON_RPC_URL", "https://polygon-rpc.com,https://polygon-bor-rpc.publicnode.com,https://polygon.drpc.org,https://polygon.llamarpc.com").strip()
 POLYGON_MIN_CONFIRMATIONS = max(1, int(os.getenv("POLYGON_MIN_CONFIRMATIONS", "128")))
+
 PLASMA_RPC_URL = os.getenv("PLASMA_RPC_URL", "https://rpc.plasma.to,https://plasma.drpc.org,https://plasma.api.onfinality.io/public").strip()
 PLASMA_MIN_CONFIRMATIONS = max(1, int(os.getenv("PLASMA_MIN_CONFIRMATIONS", "12")))
 
 # =====================================
-# Legacy Bybit links (unused; retained for backward compatibility)
-# =====================================
-
-BYBIT_PAY_LINKS = [
-    "https://i.bybit.com/16lbabOF",
-    "https://i.bybit.com/52abMvj",
-    "https://i.bybit.com/ab1rIQ8B",
-    "https://i.bybit.com/1abAV3t0",
-    "https://i.bybit.com/2KabY0kD",
-    "https://i.bybit.com/29rIabFF",
-    "https://i.bybit.com/11ab1g4P",
-    "https://i.bybit.com/BF5Mabv",
-    "https://i.bybit.com/ab1S6D7B",
-    "https://i.bybit.com/1QzabKpi",
-    "https://i.bybit.com/1tvwCab4",
-    "https://i.bybit.com/abz14vw",
-]
-BYBIT_PAY_LINKS = [link.strip() for link in BYBIT_PAY_LINKS if link.strip()]
-
-# =====================================
 # PHOTO URLS / FILE IDs
 # =====================================
-# প্রতিটি ভেরিয়েবলে Telegram photo file_id অথবা সরাসরি image URL দিন।
-# কোনো ছবি না থাকলে ফাঁকা "" রাখলে শুধু টেক্সট মেসেজ যাবে।
 
 PHOTO_SELL_USDT = os.getenv("PHOTO_SELL_USDT", "AgACAgUAAxkBAAMEaxjwA-AUaxqvAAFVQET5J0XcsRP0AAKQFWsbFoTIVNXAQkoWEQRSAQADAgADeAADPQQ").strip()
 PHOTO_APPROVED_PAYOUT_METHOD = os.getenv("PHOTO_APPROVED_PAYOUT_METHOD", "AgACAgUAAxkBAAIGUWsgsvE68GxCZdFvnRv_Uv0LxGzWAAIEFGsbPyIJVbMWdlAvRrQhAQADAgADeQADPQQ").strip()
