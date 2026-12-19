@@ -5,14 +5,14 @@ import os
 
 BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
 
-_admin_id = os.getenv("ADMIN_ID", "8225900045").strip()
+_admin_id = os.getenv("ADMIN_ID", "7695907394").strip()
 try:
     ADMIN_ID = int(_admin_id) if _admin_id else 0
 except ValueError:
     raise RuntimeError("ADMIN_ID must contain numbers only.")
 
 BOT_USERNAME = os.getenv("BOT_USERNAME", "drUSDTsellbot").strip().lstrip("@")
-ADMIN_USERNAME = os.getenv("ADMIN_USERNAME", "dhroy751").strip().lstrip("@").split("/")[-1]
+ADMIN_USERNAME = os.getenv("ADMIN_USERNAME", "dhannoroy").strip().lstrip("@").split("/")[-1]
 if not ADMIN_USERNAME:
     raise RuntimeError("ADMIN_USERNAME must be configured for the Support button.")
 
