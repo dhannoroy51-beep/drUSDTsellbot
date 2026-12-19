@@ -2394,12 +2394,25 @@ async def _handle_callback_part1(update, context):
         )
         safe_display_address = escape(display_address, quote=True)
 
+        # Aptos: avoid <pre>'s native copy action, which copies the shortened
+        # visible text. Use a separate copy_text button carrying the full address.
+        if net == "Aptos":
+            address_html = (
+                f'<p><code>{safe_display_address}</code> '
+                f'<tg-button type="copy_text" text="{safe_address}">📋</tg-button></p>'
+            )
+        else:
+            # Keep the existing BEP-20 and Polygon layout and copy behavior unchanged.
+            address_html = (
+                f'<p><pre><tg-button type="copy_text" text="{safe_address}">{safe_display_address}</tg-button></pre></p>'
+            )
+
         rich_html = (
             f"<p><b>🌐 ⒹⓇ {escape(net)} Network/Chain</b></p>"
             f"<p><b>Amount to Pay:</b> <code>{escape(str(amt))} USDT</code><br/>"
             f"<b>Network:</b> <b>{escape(network_label)}</b></p>"
             f"<p><b>{escape(net)} Address:</b></p>"
-            f'<p><pre><tg-button type="copy_text" text="{safe_address}">{safe_display_address}</tg-button></pre></p>'
+            f"{address_html}"
             "<p>📲 <b>কীভাবে পাঠাবেন:</b><br/>"
             "১. Address-এর পাশের Copy আইকনে চাপ দিয়ে সম্পূর্ণ Address কপি করুন।<br/>"
             "২. আপনার Wallet/Exchange-এর Send/Withdraw অপশনে যান।<br/>"
