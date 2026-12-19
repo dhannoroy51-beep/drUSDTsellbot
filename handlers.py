@@ -2390,7 +2390,7 @@ async def _handle_callback_part1(update, context):
             f"💰 <b>পরিমাণ:</b> <code>{escape(str(amt))} USDT</code>\n"
             f"🔗 <b>নেটওয়ার্ক:</b> <b>{escape(network_label)}</b>\n\n"
             f"📥 <b>{escape(net)} Receiving Address</b>\n"
-            f'<p><blockquote><tg-button type="copy_text" text="{safe_address}">{safe_address}</tg-button></blockquote></p>\n'
+            f'<p><mark><tg-button type="copy_text" text="{safe_address}">{safe_address}</tg-button></mark></p>\n'
             "━━━━━━━━━━━━━━━━━━\n"
             "📲 <b>পেমেন্ট পাঠানোর নিয়ম</b>\n\n"
             "১. উপরের Copy আইকনে চাপ দিয়ে Address কপি করুন।\n"
