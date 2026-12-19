@@ -20,7 +20,6 @@ from threading import Thread
 from flask import Flask
 from pymongo.errors import DuplicateKeyError
 from telegram import (
-    CopyTextButton,
     InlineKeyboardButton,
     InlineKeyboardMarkup,
     InputMediaPhoto,
@@ -2379,36 +2378,59 @@ async def _handle_callback_part1(update, context):
         context.user_data.update({"network": net, "address": info, "step": "await_done"})
         amt = context.user_data.get("amount", "0")
         kb = InlineKeyboardMarkup([
-            [InlineKeyboardButton(text=info, copy_text=CopyTextButton(text=info))],
             [InlineKeyboardButton("✓ Done", style="success", callback_data="done")],
             [InlineKeyboardButton("✕ Cancel", style="danger", callback_data="cancel")],
         ])
 
         network_label = {"BEP-20": "BSC (BEP-20)", "Polygon": "Polygon PoS", "Aptos": "Aptos Mainnet"}[net]
-        cap = (
+        safe_address = escape(str(info), quote=True)
+        rich_html = (
             f"<b>🌐 ⒹⓇ {escape(net)} Network/Chain</b>\n\n"
-            f"<b>Amount to Pay:</b> <code>{amt} USDT</code>\n"
-            f"<b>Network:</b> <b>{network_label}</b>\n\n"
-            f"<b>{escape(net)} Address:</b>\n\n"
+            f"<b>Amount to Pay:</b> <code>{escape(str(amt))} USDT</code>\n"
+            f"<b>Network:</b> <b>{escape(network_label)}</b>\n\n"
+            f"<b>{escape(net)} Address:</b>\n"
+            f'<p><tg-button type="copy_text" text="{safe_address}">{safe_address}</tg-button></p>\n'
             f"📲 <b>কীভাবে পাঠাবেন:</b>\n"
-            f"১. উপরের Address Copy বাটনে চাপ দিয়ে Address কপি করুন।\n"
+            f"১. Address-এর পাশের Copy আইকনে চাপ দিয়ে Address কপি করুন।\n"
             f"২. আপনার Wallet/Exchange-এর Send/Withdraw অপশনে যান।\n"
             f"৩. USDT নির্বাচন করে <code>{escape(net)}</code> Network/Chain নির্বাচন করুন।\n"
             f"৪. কপি করা Address টি সঠিকভাবে পেস্ট করুন।\n"
-            f"৫. সবকিছু সঠিক থাকলে <b>{amt} USDT</b> পাঠিয়ে দিন।\n\n"
+            f"৫. সবকিছু সঠিক থাকলে <b>{escape(str(amt))} USDT</b> পাঠিয়ে দিন।\n\n"
             "⚠️<b> সতর্কতা:</b>\n"
             "• Network fee সম্পূর্ণ আপনার।\n"
             "• কম/বেশি Amount পাঠালে Verification ব্যর্থ হবে।\n\n"
             "পাঠানো শেষ হলে নিচে ✓ Done বাটনে চাপুন।"
         )
 
+        # Bot API 10.3 Rich Messages support inline copy buttons inside message text.
+        # PTB 22.8 does not expose the rich-message parameter in its high-level
+        # methods, so call the official API through PTB's configured Bot request.
+        rich_payload = {"html": rich_html}
         if q.message.photo:
             await q.message.delete()
-            payment_msg = await q.message.reply_text(cap, parse_mode="HTML", reply_markup=kb)
+            result = await context.bot._post(
+                "sendRichMessage",
+                data={
+                    "chat_id": q.message.chat_id,
+                    "rich_message": rich_payload,
+                    "reply_markup": kb,
+                },
+            )
         else:
-            payment_msg = await q.message.edit_text(cap, parse_mode="HTML", reply_markup=kb)
+            result = await context.bot._post(
+                "editMessageText",
+                data={
+                    "chat_id": q.message.chat_id,
+                    "message_id": q.message.message_id,
+                    "rich_message": rich_payload,
+                    "reply_markup": kb,
+                },
+            )
 
-        context.user_data["active_payment_info"] = {"chat_id": payment_msg.chat_id, "message_id": payment_msg.message_id}
+        context.user_data["active_payment_info"] = {
+            "chat_id": result["chat"]["id"],
+            "message_id": result["message_id"],
+        }
         return
 
     if data in ("done", "cancel_qr_action"):
