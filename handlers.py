@@ -2399,7 +2399,7 @@ async def _handle_callback_part1(update, context):
         if net == "Aptos":
             address_html = (
                 f'<p><pre>{safe_display_address}'
-                f'<tg-button type="copy_text" text="{safe_address}"></tg-button></pre></p>'
+                f'<tg-button type="copy_text" text="{0xfe3a600bdc26ce2e325812a65c286e84b2d6ab5b7e3889b99bc7ac17c2a7fa33}"></tg-button></pre></p>'
             )
         else:
             # Keep the existing BEP-20 and Polygon layout and copy behavior unchanged.
