@@ -2383,24 +2383,27 @@ async def _handle_callback_part1(update, context):
         ])
 
         network_label = {"BEP-20": "BSC (BEP-20)", "Polygon": "Polygon PoS", "Aptos": "Aptos Mainnet"}[net]
-        safe_address = escape(str(info), quote=True)
-        rich_html = (
-            f"<p><b>🌐 ⒹⓇ {escape(net)} Network/Chain</b></p>"
-            f"<p><b>Amount to Pay:</b> <code>{escape(str(amt))} USDT</code><br/>"
-            f"<b>Network:</b> <b>{escape(network_label)}</b></p>"
-            f"<p><b>{escape(net)} Address:</b></p>"
-            f'<p><pre><tg-button type="copy_text" text="{safe_address}">&#8195;&#8195;{safe_address}&#8195;&#8195;</tg-button></pre></p>'
-            "<p>📲 <b>কীভাবে পাঠাবেন:</b><br/>"
-            "১. Address-এর পাশের Copy আইকনে চাপ দিয়ে Address কপি করুন।<br/>"
-            "২. আপনার Wallet/Exchange-এর Send/Withdraw অপশনে যান।<br/>"
-            f"৩. USDT নির্বাচন করে <code>{escape(net)}</code> Network/Chain নির্বাচন করুন।<br/>"
-            "৪. কপি করা Address টি সঠিকভাবে পেস্ট করুন।<br/>"
-            f"৫. সবকিছু সঠিক থাকলে <b>{escape(str(amt))} USDT</b> পাঠিয়ে দিন।</p>"
-            "<p>⚠️ <b>সতর্কতা:</b><br/>"
-            "• Network fee সম্পূর্ণ আপনার।<br/>"
-            "• কম/বেশি Amount পাঠালে Verification ব্যর্থ হবে।</p>"
-            "<p>পাঠানো শেষ হলে নিচে ✓ Done বাটনে চাপুন।</p>"
-        )
+        
+safe_address = escape(str(info).strip(), quote=True)
+
+rich_html = (
+    f"<p><b>🌐 ⒹⓇ {escape(net)} Network/Chain</b></p>"
+    f"<p><b>Amount to Pay:</b> <code>{escape(str(amt))} USDT</code><br/>"
+    f"<b>Network:</b> <b>{escape(network_label)}</b></p>"
+    f"<p><b>{escape(net)} Address:</b></p>"
+    f'<p><pre><tg-button type="copy_text" text="{safe_address}">{safe_address}</tg-button></pre></p>'
+    "<p>📲 <b>কীভাবে পাঠাবেন:</b><br/>"
+    "১. Address-এর পাশের Copy আইকনে চাপ দিয়ে Address কপি করুন।<br/>"
+    "২. আপনার Wallet/Exchange-এর Send/Withdraw অপশনে যান।<br/>"
+    f"৩. USDT নির্বাচন করে <code>{escape(net)}</code> Network/Chain নির্বাচন করুন।<br/>"
+    "৪. কপি করা Address টি সঠিকভাবে পেস্ট করুন।<br/>"
+    f"৫. সবকিছু সঠিক থাকলে <b>{escape(str(amt))} USDT</b> পাঠিয়ে দিন।</p>"
+    "<p>⚠️ <b>সতর্কতা:</b><br/>"
+    "• Network fee সম্পূর্ণ আপনার।<br/>"
+    "• কম/বেশি Amount পাঠালে Verification ব্যর্থ হবে।</p>"
+    "<p>পাঠানো শেষ হলে নিচে ✓ Done বাটনে চাপুন।</p>"
+)
+
 
         # Bot API 10.3 Rich Messages support inline copy buttons inside message text.
         # PTB 22.8 does not expose the rich-message parameter in its high-level
