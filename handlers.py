@@ -172,11 +172,11 @@ def _build_welcome_text(min_amt, max_amt) -> str:
         "🔹 Recharge ব্যতীত অন্যান্য পেমেন্ট মেথডে "
         "<b>Fee 5৳</b> (Send money fee)।\n\n"
         "🔐 <b>Security & Verification</b>\n"
-        "🔹 BEP-20, Polygon ও Plasma-তে Auto Verify হয়।\n"
+        "🔹 BEP-20, Polygon ও Plasma Network supported.\n"
         "🔹 Round Figure Amount হিসাবের কারণে "
         "<b>1৳</b> পার্থক্য হতে পারে।\n\n"
         "🆘 পেমেন্ট-সংক্রান্ত সহায়তার জন্য "
-        "<b>📞 Support</b> অপশনটি ব্যবহার করুন।\n\n"
+        "<b>'📞 Support'</b> অপশনটি ব্যবহার করুন।\n\n"
         "🔰 <b>ⒹⓇ sell bot</b>\n"
         "Fast • Secure • Reliable"
     )
@@ -184,7 +184,7 @@ def _build_welcome_text(min_amt, max_amt) -> str:
 
 def _get_referral_percentages() -> tuple[Decimal, Decimal]:
     """Load first-sale and lifetime referral commission percentages from settings."""
-    ref_percent, lifetime_ref_percent = Decimal("0.05"), Decimal("0.005")
+    ref_percent, lifetime_ref_percent = Decimal("0.025"), Decimal("0.0025")
     r_row = settings_col.find_one({"setting_key": "ref_percentages"})
     if r_row:
         try:
@@ -724,9 +724,9 @@ async def user_profile(update: Update, context: ContextTypes.DEFAULT_TYPE):
         f"🆔 <b>User ID:</b> <code>{u.id}</code>\n"
         f"🏷️ <b>Name:</b> <b>{escape(u.full_name)}</b>\n"
         f"🔗 <b>Username:</b> <b>@{escape(u.username or 'N/A')}</b>\n"
-        f"💳 <b>Wallet Balance:</b> ৳<code>{money(mini_wallet)}</code>\n"
         f"📅 <b>Joined Date:</b> <i>{u_data.get('created_at', 'N/A')}</i>\n\n"
-        f"📊 <b>Account Activity</b>\n"
+        f"💳 <b>Wallet Balance:</b> ৳<code>{money(mini_wallet)}</code>\n\n"
+        f"📊 <b>Account Activity</b>\n\n"
         f"🔸<b>Successful Orders:</b> <b>{len(completed_orders)}</b> Times\n"
         f"🔸<b>Total USDT Sold:</b> <code>{total_usdt_sold:g}</code> USDT\n"
         f"🔸<b>Total BDT Received:</b> ৳<code>{money(total_bdt_received)}</code> BDT\n"
@@ -960,7 +960,7 @@ async def info_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
         f"{rate_content}\n\n"
         "📥 <b>Available Payment Methods</b>\n\n"
         f"{methods_lines}\n"
-        "• পেমেন্ট-সংক্রান্ত সহায়তার জন্য Help & Support মেনু ব্যবহার করুন।"
+        "• পেমেন্ট-সংক্রান্ত সহায়তার জন্য <b>📞 Support</b> ব্যবহার করুন।"
     )
     uid = update.effective_user.id
     panel = context.user_data.get("active_panel", "admin" if is_admin(uid) else "user")
@@ -1101,7 +1101,7 @@ async def daily_limit_command(update: Update, context: ContextTypes.DEFAULT_TYPE
             f"📅 <b>Daily Amount Limit Settings</b>\n\n"
             f"বর্তমানে দৈনিক লিমিট সেট আছে: <b>{current_daily} USDT</b>\n\n"
             f"🔸 নতুন লিমিট সেট করতে এভাবে লিখুন:\n"
-            f"<code>/dailylimit 100</code>",
+            f"<code>/dailylimit 25</code>",
             parse_mode="HTML",
         )
 
@@ -2257,7 +2257,7 @@ async def _handle_callback_part1(update, context):
             f"<p><b>{escape(net)} Address:</b></p>"
             f'<p><pre><tg-button type="copy_text" text="{safe_address}">{safe_display_address}</tg-button></pre></p>'
             "<p>📲 <b>কীভাবে পাঠাবেন:</b><br/>"
-            "১. Address-এর ডান পাশের Copy আইকনে চাপ দিয়ে সম্পূর্ণ Address কপি করুন।<br/>"
+            "১. Address-এর পাশের Copy আইকনে চাপ দিয়ে Address কপি করুন।<br/>"
             "২. আপনার Wallet/Exchange-এর Send/Withdraw অপশনে যান।<br/>"
             f"৩. USDT নির্বাচন করে <code>{escape(net)}</code> Network/Chain নির্বাচন করুন।<br/>"
             "৪. কপি করা সম্পূর্ণ Address টি সঠিকভাবে পেস্ট করুন।<br/>"
