@@ -5,6 +5,7 @@ imported from `handlers`.
 """
 
 import secrets
+from html import unescape
 
 from handlers import *  # noqa: F401, F403
 from bep20_verifier import verify_bep20_usdt
@@ -183,7 +184,7 @@ def _format_auto_admin_notification(
     *, network, order_id, user_id, username, full_name, amount, total_bdt,
     receiving_address, tx_hash, verification=None, status, reason, timestamp,
 ):
-    """Render automatic-order notifications using Telegram-supported HTML."""
+    """Render automatic-order notifications in one consistent serial layout."""
     result = verification or {}
     network_labels = {
         "BEP-20": "BEP-20 (BSC / Chain ID 56)",
@@ -195,50 +196,53 @@ def _format_auto_admin_notification(
     confirmations = result.get("confirmations")
     if confirmations is None:
         confirmations = "N/A"
-
-    safe_status = escape(str(status or "N/A"))
-    safe_token_contract = escape(str(token_contract or "N/A"))
-    safe_receiving_address = escape(str(receiving_address or "N/A"))
-    safe_sender = escape(str(sender or "N/A"))
-    safe_tx_hash = escape(str(tx_hash or "N/A"))
-
-    message = (
-        f"🌐 <b>{escape(str(network or 'N/A'))} ORDER — {safe_status}</b><br/>"
-        f"📦 <b>Order ID:</b> <code>#{escape(str(order_id or 'N/A'))}</code><br/><br/>"
-        "👤 <b>USER INFORMATION</b><br/>"
-        f"🆔 <b>User ID:</b> <code>{escape(str(user_id if user_id is not None else 'N/A'))}</code><br/>"
-        f"🏷️ <b>Username:</b> @{escape(str(username or 'N/A').lstrip('@'))}<br/>"
-        f"👤 Name: <b>{escape(str(full_name or 'N/A'))}</b><br/><br/>"
-        "💰 <b>PAYMENT INFORMATION</b><br/>"
-        f"💵 <b>Amount:</b> <code>{escape(str(amount if amount is not None else 'N/A'))} USDT</code><br/>"
-        f"💴 <b>Total BDT:</b> <code>৳{escape(str(total_bdt if total_bdt is not None else 'N/A'))}</code><br/><br/>"
-        "🔍 <b>TRANSACTION VERIFICATION</b><br/>"
-        f"🌐 <b>Network:</b> <i>{escape(network_labels.get(str(network), str(network or 'N/A')))}</i><br/>"
-        f"🪙 <b>Token Contract:</b> <tg-button type=\"copy_text\" text=\"{safe_token_contract}\">{safe_token_contract}</tg-button><br/>"
-        f"📥 <b>Receiving Address:</b> <tg-button type=\"copy_text\" text=\"{safe_receiving_address}\">{safe_receiving_address}</tg-button><br/>"
-        f"🔢 <b>Confirmations:</b> <code>{escape(str(confirmations))}</code><br/><br/>"
-        "🔗 <b>TRANSACTION DETAILS</b><br/>"
-        f"📤 <b>Sender:</b> <tg-button type=\"copy_text\" text=\"{safe_sender}\">{safe_sender}</tg-button><br/>"
-        f"🔗 <b>TxID/Hash:</b><br/><pre><tg-button type=\"copy_text\" text=\"{safe_tx_hash}\">{safe_tx_hash}</tg-button></pre><br/><br/>"
-        "📋 <b>FINAL RESULT</b><br/>"
-        f"📌 <b>Status:</b> <b>{safe_status}</b><br/>"
-        f"💬 <b>Reason:</b> {escape(str(reason or 'Verification result unavailable.'))}<br/>"
-        f"⏱️ <b>Time:</b> <code>{escape(str(timestamp or 'N/A'))}</code>"
+    safe_status = escape(str(status))
+    return (
+        f"🌐 <b>{escape(str(network))} ORDER — {safe_status}</b>\n"
+        f"📦 <b>Order ID:</b> <code>#{escape(str(order_id))}</code>\n\n"
+        "👤 <b>USER INFORMATION</b>\n"
+        f"🆔 User ID: <code>{escape(str(user_id or 'N/A'))}</code>\n"
+        f"🏷️ Username: <b>@{escape(str(username or 'N/A').lstrip('@'))}</b>\n"
+        f"👤 Name: <b>{escape(str(full_name or 'N/A'))}</b>\n\n"
+        "💰 <b>PAYMENT INFORMATION</b>\n"
+        f"💵 Amount: <code>{escape(str(amount if amount is not None else 'N/A'))} USDT</code>\n"
+        f"💴 Total BDT: <code>৳{escape(str(total_bdt if total_bdt is not None else 'N/A'))}</code>\n\n"
+        "🔍 <b>TRANSACTION VERIFICATION</b>\n"
+        f"🌐 Network: <b>{escape(network_labels.get(str(network), str(network)))}</b>\n"
+        f"🪙 Token Contract: <code>{escape(str(token_contract))}</code>\n"
+        f"📥 Receiving Address: <code>{escape(str(receiving_address or 'N/A'))}</code>\n"
+        f"🔢 Confirmations: <code>{escape(str(confirmations))}</code>\n\n"
+        "🔗 <b>TRANSACTION DETAILS</b>\n"
+        f"📤 Sender: <code>{escape(str(sender))}</code>\n"
+        f"🔗 TxID/Hash:\n<code>{escape(str(tx_hash or 'N/A'))}</code>\n\n"
+        "📋 <b>FINAL RESULT</b>\n"
+        f"📌 Status: <b>{safe_status}</b>\n"
+        f"💬 Reason: {escape(str(reason or 'Verification result unavailable.'))}\n"
+        f"⏱️ Time: <code>{escape(str(timestamp or 'N/A'))}</code>"
     )
-    return message
 
 
 
-async def _send_auto_admin_rich_notification(bot, chat_id, html_text):
-    """Send an admin notification through Bot API 10.3 sendRichMessage."""
-    rich_payload = {"html": html_text}
-    return await bot.post(
-        "sendRichMessage",
-        data={
-            "chat_id": chat_id,
-            "rich_message": rich_payload,
-        },
-    )
+async def _send_auto_order_admin_notification(bot, notification_text: str, order_id):
+    """Send formatted admin notice; retry as plain text if Telegram rejects HTML."""
+    try:
+        await bot.send_message(ADMIN_ID, notification_text, parse_mode="HTML")
+        return True
+    except Exception:
+        log.exception(
+            "HTML admin notification failed for automatic order #%s; retrying plain text",
+            order_id,
+        )
+
+    plain_text = re.sub(r"</?(?:b|strong|i|em|u|s|code|pre)>", "", notification_text, flags=re.I)
+    plain_text = unescape(plain_text)
+    try:
+        await bot.send_message(ADMIN_ID, plain_text)
+        return True
+    except Exception:
+        log.exception("Plain-text admin notification also failed for automatic order #%s", order_id)
+        return False
+
 
 
 def _format_auto_rejection_caption(order_id, reason: str, network: str | None = None) -> str:
@@ -774,7 +778,7 @@ async def bep20_auto_verification_worker(application):
                             verification=result, status="AUTO APPROVED ✅",
                             reason="Payment verified successfully.", timestamp=get_bd_time(),
                         )
-                        await _send_auto_admin_rich_notification(application.bot, ADMIN_ID, admin_notification)
+                        await _send_auto_order_admin_notification(application.bot, admin_notification, row.get("id"))
                     except Exception:
                         log.exception("Could not send auto-approval admin notification for order #%s", row.get("id"))
                     log_admin_action(
@@ -813,7 +817,7 @@ async def bep20_auto_verification_worker(application):
                             verification=result, status="AUTO REJECTED ❌",
                             reason=reason, timestamp=get_bd_time(),
                         )
-                        await _send_auto_admin_rich_notification(application.bot, ADMIN_ID, admin_notification)
+                        await _send_auto_order_admin_notification(application.bot, admin_notification, row.get("id"))
                     except Exception:
                         log.exception("Could not send auto-rejection admin notification for order #%s", row.get("id"))
                     log_admin_action(
@@ -2695,7 +2699,7 @@ async def handle_text_or_photo(update: Update, context: ContextTypes.DEFAULT_TYP
                         reason=reason + " Hash approved হিসেবে reserve হয়নি; একই TxID দিয়ে পুনরায় যাচাই করা যাবে।",
                         timestamp=bd_time,
                     )
-                    await _send_auto_admin_rich_notification(context.bot, ADMIN_ID, admin_notification)
+                    await _send_auto_order_admin_notification(context.bot, admin_notification, oid)
                 except Exception:
                     log.exception("Could not notify admin about inconclusive order #%s", oid)
                 pending_reject_caption = _format_auto_rejection_caption(oid, reason, data["network"])
@@ -2783,7 +2787,7 @@ async def handle_text_or_photo(update: Update, context: ContextTypes.DEFAULT_TYP
                 timestamp=bd_time,
             )
             try:
-                await _send_auto_admin_rich_notification(context.bot, ADMIN_ID, admin_txt)
+                await _send_auto_order_admin_notification(context.bot, admin_txt, oid)
             except Exception:
                 log.exception("Could not notify admin about order #%s", oid)
 
@@ -2829,7 +2833,7 @@ async def handle_text_or_photo(update: Update, context: ContextTypes.DEFAULT_TYP
             f"⏱️ Time: <i>{bd_time}</i>"
         )
         try:
-            await context.bot.send_message(ADMIN_ID, admin_txt, parse_mode="HTML")
+            await _send_auto_order_admin_notification(context.bot, admin_txt, oid)
             await context.bot.send_message(ADMIN_ID, "📊 Admin menu refreshed.", reply_markup=get_dynamic_admin_menu(ADMIN_ID))
         except Exception:
             log.exception("Could not notify admin about order #%s", oid)
