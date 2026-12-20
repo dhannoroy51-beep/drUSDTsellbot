@@ -2294,9 +2294,7 @@ async def _handle_callback_part1(update, context):
             "⏰ <b>Time Limit:</b> 15 minutes</p>"
             "<p>━━━━━━━━━━━━━━━━━━</p>"
             f"<p>📮 <b>{escape(net)} Address:</b></p>"
-            f'<p><pre><tg-button type="copy_text" text="{safe_address}">'
-            f'&#8195;&#8195;{safe_address}&#8195;&#8195;'
-            "</tg-button></pre></p>"
+            f'<p><pre><tg-button type="copy_text" text="{safe_address}">{safe_address}</tg-button></pre></p>"
             "<p>━━━━━━━━━━━━━━━━━━</p>"
             "<p><b>📲 কীভাবে পাঠাবেন:</b><br/>"
             "১. Address-এর পাশে Copy আইকনে চাপ দিয়ে Address কপি করুন।<br/>"
