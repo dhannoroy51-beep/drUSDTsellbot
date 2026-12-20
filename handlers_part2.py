@@ -221,6 +221,11 @@ def _format_auto_rejection_caption(order_id, reason: str, network: str | None = 
         "txid not found", "transaction does not exist", "not found on chain",
         "লেনদেন পাওয়া যায়নি", "লেনদেন পাওয়া যায়নি", "committed হয়নি বা পাওয়া যায়নি",
         "committed হয়নি", "committed হয়নি",
+        "hash-এর transaction এখনো rpc-তে পাওয়া যায়নি",
+        "hash-এর transaction এখনো rpc-তে পাওয়া যায়নি",
+        "transaction এখনো rpc-তে পাওয়া যায়নি",
+        "transaction এখনো rpc-তে পাওয়া যায়নি",
+        "rpc-তে পাওয়া যায়নি", "rpc-তে পাওয়া যায়নি",
     )
     fake_token_terms = (
         "coin সঠিক নয়", "coin সঠিক নয়", "ভুল token", "unsupported token",
@@ -228,10 +233,7 @@ def _format_auto_rejection_caption(order_id, reason: str, network: str | None = 
         "official usdt", "metadata object", "অন্য token", "অন্য টোকেন",
     )
     if any(term in low for term in not_found_terms):
-        reason_lines = (
-            "• Network error\\n"
-            "• Please send the funds to the correct network."
-        )
+        reason_lines = "Network error , please send the funds to the correct network."
     elif any(term in low for term in fake_token_terms):
         reason_lines = "• পাঠানো Token টি Supported USDT নয়।\n• নির্বাচিত Network-এর Official USDT Contract/Asset পাওয়া যায়নি।"
     else:
@@ -2366,7 +2368,22 @@ async def handle_text_or_photo(update: Update, context: ContextTypes.DEFAULT_TYP
 
             try:
                 verifier = _auto_chain_verifier(data["network"])
-                verification = await asyncio.to_thread(verifier, proof_text, data["amount"], data["address"])
+                if verifier is None:
+                    raise RuntimeError(f"No verifier configured for selected network: {data['network']}")
+                verification = await asyncio.to_thread(
+                    verifier, proof_text, data["amount"], data["address"]
+                )
+                if not isinstance(verification, dict) or not verification.get("status"):
+                    raise ValueError("Verifier returned an invalid response.")
+            except Exception:
+                log.exception(
+                    "%s verifier failed for order #%s; closing this attempt as RPC-not-found",
+                    data.get("network"), oid,
+                )
+                verification = {
+                    "status": "pending",
+                    "reason": "এই Hash-এর Transaction এখনো RPC-তে পাওয়া যায়নি। কিছুক্ষণ পর আবার চেষ্টা করুন।",
+                }
             finally:
                 for temporary_message in (verification_animation, loading_message):
                     if temporary_message is not None:
@@ -2377,7 +2394,7 @@ async def handle_text_or_photo(update: Update, context: ContextTypes.DEFAULT_TYP
             # Any inconclusive verification (including temporary RPC failure)
             # rejects this order attempt. The hash is NOT reserved as approved,
             # so the user may submit a fresh order after checking the details.
-            if verification["status"] == "pending":
+            if verification.get("status") == "pending":
                 reason = str(verification.get("reason", "সাময়িক verification সমস্যা"))
                 update_result = {
                     "status": "rejected",
@@ -2425,7 +2442,7 @@ async def handle_text_or_photo(update: Update, context: ContextTypes.DEFAULT_TYP
                     parse_mode="HTML", reply_markup=main_menu(user.id if is_admin(user.id) else None),
                 )
 
-            is_verified = verification["status"] == "verified"
+            is_verified = verification.get("status") == "verified"
             reject_reason = str(verification.get("reason", "TxID/Hash সঠিক নয়।"))
 
             if is_verified:
