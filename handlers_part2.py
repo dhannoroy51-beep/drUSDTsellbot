@@ -143,36 +143,6 @@ def _auto_chain_verifier(network: str):
     return {"BEP-20": verify_bep20_usdt, "Polygon": verify_polygon_usdt, "Plasma": verify_plasma_usdt}.get(network)
 
 
-def _detect_transaction_on_other_chain(current_network: str, tx_hash: str, amount, receiving_address: str):
-    """Check whether a hash missing on the selected chain exists on another supported chain.
-
-    A non-pending result from another chain proves that the hash is known there,
-    even if that chain reports wrong token/recipient/amount. Never approves it here.
-    """
-    not_found_markers = ("not found", "পাওয়া যায়নি", "পাওয়া যায়নি", "committed হয়নি", "committed হয়নি")
-    current_reason = ""
-    probes = []
-    for chain, verifier in (
-        ("BEP-20", verify_bep20_usdt),
-        ("Polygon", verify_polygon_usdt),
-        ("Plasma", verify_plasma_usdt),
-    ):
-        if chain == current_network:
-            continue
-        try:
-            result = verifier(tx_hash, amount, receiving_address) or {}
-            status = str(result.get("status", "")).lower()
-            reason = str(result.get("reason", "")).lower()
-            # A verifier's verified/rejected result means the hash was found and
-            # evaluated on that chain. Pending is only considered a miss when its
-            # reason explicitly says the transaction/hash was not found yet.
-            if status in ("verified", "rejected") and not any(m in reason for m in not_found_markers):
-                probes.append(chain)
-        except Exception:
-            log.debug("Cross-chain lookup failed for %s", chain, exc_info=True)
-    return probes[0] if probes else None
-
-
 
 def _format_auto_admin_notification(
     *, network, order_id, user_id, username, full_name, amount, total_bdt,
@@ -257,16 +227,11 @@ def _format_auto_rejection_caption(order_id, reason: str, network: str | None = 
         "token contract", "usdt পাঠানো হয়নি", "usdt পাঠানো হয়নি",
         "official usdt", "metadata object", "অন্য token", "অন্য টোকেন",
     )
-    other_chain_match = re.search(r"OTHER_CHAIN=([A-Za-z0-9 -]+)", raw)
-    if other_chain_match:
-        other_chain = escape(other_chain_match.group(1).strip())
-        selected_chain = escape(str(network or "নির্বাচিত Network"))
+    if any(term in low for term in not_found_terms):
         reason_lines = (
-            f"• এই Transaction Hash {other_chain} Network-এ পাওয়া গেছে।\n"
-            f"• এটি {selected_chain} Network-এর Transaction নয়।"
+            "• Network error\\n"
+            "• Please send the funds to the correct network."
         )
-    elif any(term in low for term in not_found_terms):
-        reason_lines = "• এই Transaction খুঁজে পাওয়া যায় নি।"
     elif any(term in low for term in fake_token_terms):
         reason_lines = "• পাঠানো Token টি Supported USDT নয়।\n• নির্বাচিত Network-এর Official USDT Contract/Asset পাওয়া যায়নি।"
     else:
@@ -2409,22 +2374,6 @@ async def handle_text_or_photo(update: Update, context: ContextTypes.DEFAULT_TYP
                             await temporary_message.delete()
                         except Exception:
                             log.debug("Could not delete temporary verification message", exc_info=True)
-
-            # If the selected chain cannot find the hash, check the other
-            # supported chains so a BEP-20 hash submitted under Polygon (or vice
-            # versa, including Plasma) gets a precise, chain-specific rejection.
-            verification_reason = str(verification.get("reason", ""))
-            if any(marker in verification_reason.casefold() for marker in (
-                "not found", "পাওয়া যায়নি", "পাওয়া যায়নি", "committed হয়নি", "committed হয়নি"
-            )):
-                other_chain = await asyncio.to_thread(
-                    _detect_transaction_on_other_chain,
-                    data["network"], proof_text, data["amount"], data["address"]
-                )
-                if other_chain:
-                    verification["reason"] = f"OTHER_CHAIN={other_chain}"
-                    verification["detected_other_chain"] = other_chain
-
             # Any inconclusive verification (including temporary RPC failure)
             # rejects this order attempt. The hash is NOT reserved as approved,
             # so the user may submit a fresh order after checking the details.
