@@ -57,14 +57,26 @@ FAQ_PAYMENT_PROOF_LINK = "https://t.me/drSellChannel/294"
 PRIVACY_POLICY_URL = "https://drsell51bot-privacy-and-policy.pages.dev"
 
 # =====================================
-# RECEIVING ADDRESSES
+# RECEIVING ADDRESSES (EVM NETWORKS)
 # =====================================
 
+# BEP-20 (BSC), Polygon and Plasma are EVM-compatible networks.
+# The same EVM wallet address can be used on all three networks.
+# Configure only EVM_ADDRESS in the deployment environment.
+EVM_ADDRESS = os.getenv("EVM_ADDRESS", "").strip()
+
+# Keep the network keys because the existing payment and verification
+# handlers select the receiving address by network name.
 RECEIVING_ADDRESSES = {
-    "BEP-20": os.getenv("BEP20_ADDRESS", "").strip(),
-    "Polygon": os.getenv("POLYGON_ADDRESS", "").strip(),
-    "Plasma": os.getenv("PLASMA_ADDRESS", "").strip(),
+    "BEP-20": EVM_ADDRESS,
+    "Polygon": EVM_ADDRESS,
+    "Plasma": EVM_ADDRESS,
 }
+
+# Validate the format when an address has been configured. Leaving it blank
+# is allowed at import time so local setup can be completed before deployment.
+if EVM_ADDRESS and not (len(EVM_ADDRESS) == 42 and EVM_ADDRESS.startswith("0x") and all(c in "0123456789abcdefABCDEF" for c in EVM_ADDRESS[2:])):
+    raise RuntimeError("EVM_ADDRESS must be a valid 0x-prefixed 40-character EVM address.")
 
 # =====================================
 # PUBLIC RPC & CONFIRMATION
