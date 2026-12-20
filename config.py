@@ -15,7 +15,7 @@ BOT_USERNAME = os.getenv("BOT_USERNAME", "drUSDTsellbot").strip().lstrip("@")
 ADMIN_USERNAME = os.getenv("ADMIN_USERNAME", "dhannoroy").strip().lstrip("@").split("/")[-1]
 
 # Admin audit log destination: one Telegram group (no forum topic required).
-LOG_GROUP_ID = os.getenv("LOG_GROUP_ID", "").strip()
+LOG_GROUP_ID = os.getenv("LOG_GROUP_ID", "-1005672364979").strip()
 if not ADMIN_USERNAME:
     raise RuntimeError("ADMIN_USERNAME must be configured for the Support button.")
 
