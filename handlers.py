@@ -2284,8 +2284,8 @@ async def _handle_callback_part1(update, context):
         }[net]
         full_address = str(info).strip()
         safe_address = escape(full_address, quote=True)
-        safe_display_address = safe_address
-
+        # Single Telegram Rich Message renderer: keeps the inline Copy control
+        # inside the monospace address block. Payment/RPC logic is untouched.
         rich_html = (
             "<p><b>💰 USDT Sell Order</b></p>"
             "<p>━━━━━━━━━━━━━━━━━━</p>"
@@ -2294,7 +2294,9 @@ async def _handle_callback_part1(update, context):
             "⏰ <b>Time Limit:</b> 15 minutes</p>"
             "<p>━━━━━━━━━━━━━━━━━━</p>"
             f"<p>📮 <b>{escape(net)} Address:</b></p>"
-            f'<p><pre><tg-button type="copy_text" text="{safe_address}">{safe_display_address}</tg-button></pre></p>'
+            f'<p><pre><tg-button type="copy_text" text="{safe_address}">'
+            f'&#8195;&#8195;{safe_address}&#8195;&#8195;'
+            "</tg-button></pre></p>"
             "<p>━━━━━━━━━━━━━━━━━━</p>"
             "<p><b>📲 কীভাবে পাঠাবেন:</b><br/>"
             "১. Address-এর পাশে Copy আইকনে চাপ দিয়ে Address কপি করুন।<br/>"
@@ -2310,56 +2312,35 @@ async def _handle_callback_part1(update, context):
             "<p>━━━━━━━━━━━━━━━━━━</p>"
             "<p>পাঠানো শেষ হলে নিচে <b>✓ Done</b> বাটনে চাপুন।</p>"
         )
-        # Use standard Telegram message methods for maximum compatibility.
-        # The previous sendRichMessage/editMessageText rich_payload route is not
-        # supported by many Bot API/PTB deployments and could stop the flow here.
-        payment_text = (
-            f"🌐 <b>ⒹⓇ {escape(net)} Network/Chain</b>\n\n"
-            f"💵 <b>Amount to Pay:</b> <code>{escape(str(amt))} USDT</code>\n"
-            f"🌐 <b>Network:</b> <b>{escape(network_label)}</b>\n\n"
-            f"📮 <b>{escape(net)} Address:</b>\n"
-            f"<code>{safe_address}</code>\n\n"
-            "📲 <b>কীভাবে পাঠাবেন:</b>\n"
-            "১. Address কপি করুন।\n"
-            "২. আপনার Wallet/Exchange-এর Send/Withdraw অপশনে যান।\n"
-            f"৩. USDT নির্বাচন করে <b>{escape(net)}</b> Network বেছে নিন।\n"
-            "৪. সম্পূর্ণ Address সঠিকভাবে Paste করুন।\n"
-            f"৫. ঠিক <b>{escape(str(amt))} USDT</b> পাঠিয়ে দিন।\n\n"
-            "⚠️ <b>সতর্কতা:</b>\n"
-            "• Network fee সম্পূর্ণ আপনার।\n"
-            "• কম/বেশি Amount পাঠালে Verification ব্যর্থ হবে।\n"
-            "• ভুল Network-এ পাঠালে অর্থ হারানোর ঝুঁকি রয়েছে।\n\n"
-            "পাঠানো শেষ হলে নিচে <b>✓ Done</b> বাটনে চাপুন।"
+
+        # Bot API 10.3 Rich Message. Done/Cancel remain in the existing keyboard.
+        sent = await context.bot._post(
+            "sendRichMessage",
+            data={
+                "chat_id": q.message.chat_id,
+                "rich_message": {"html": rich_html},
+                "reply_markup": kb.to_dict(),
+            },
         )
-        if q.message.photo:
-            try:
-                await q.message.delete()
-            except Exception:
-                log.debug("Could not delete previous sell prompt", exc_info=True)
-            sent = await context.bot.send_message(
-                chat_id=q.message.chat_id,
-                text=payment_text,
-                parse_mode="HTML",
-                reply_markup=kb,
-            )
+
+        if isinstance(sent, dict):
+            sent_chat_id = sent.get("chat", {}).get("id", q.message.chat_id)
+            sent_message_id = sent.get("message_id")
         else:
-            try:
-                sent = await q.message.edit_text(
-                    text=payment_text,
-                    parse_mode="HTML",
-                    reply_markup=kb,
-                )
-            except Exception:
-                sent = await context.bot.send_message(
-                    chat_id=q.message.chat_id,
-                    text=payment_text,
-                    parse_mode="HTML",
-                    reply_markup=kb,
-                )
+            sent_chat_id = sent.chat_id
+            sent_message_id = sent.message_id
+
+        if not sent_message_id:
+            raise RuntimeError("sendRichMessage returned no message_id")
+
+        try:
+            await q.message.delete()
+        except Exception:
+            log.debug("Could not delete previous sell prompt after Rich Message send", exc_info=True)
 
         context.user_data["active_payment_info"] = {
-            "chat_id": sent.chat_id,
-            "message_id": sent.message_id,
+            "chat_id": sent_chat_id,
+            "message_id": sent_message_id,
         }
         return
 
@@ -2486,7 +2467,7 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await update.callback_query.answer("প্রথমে সব বাধ্যতামূলক Channel-এ Join করুন।", show_alert=True)
             return await send_channel_gate(update.callback_query.message, context)
 
-    if callback_data not in ("done", "cancel", "cancel_qr_action"):
+    if callback_data not in ("done", "cancel_qr_action"):
         await delete_active_payment_info(context, update.effective_user.id)
 
     context.user_data["_callback_part1_handled"] = False
