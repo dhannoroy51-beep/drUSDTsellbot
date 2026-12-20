@@ -2237,36 +2237,40 @@ async def _handle_callback_part1(update, context):
             )
 
         await q.answer()
-        context.user_data.update({"network": net, "address": info, "step": "await_done"})
-        amt = context.user_data.get("amount", "0")
-        kb = InlineKeyboardMarkup([
-            [InlineKeyboardButton("✓ Done", style="success", callback_data="done")],
-            [InlineKeyboardButton("✕ Cancel", style="danger", callback_data="cancel")],
-        ])
-
-        network_label = {"BEP-20": "BSC (BEP-20)", "Polygon": "Polygon PoS", "Plasma": "Plasma Mainnet"}[net]
-        full_address = str(info).strip()
-        safe_address = escape(full_address, quote=True)
-
-        safe_display_address = safe_address
-
-        rich_html = (
-            f"<p><b>🌐 ⒹⓇ {escape(net)} Network/Chain</b></p>"
-            f"<p><b>Amount to Pay:</b> <code>{escape(str(amt))} USDT</code><br/>"
-            f"<b>Network:</b> <b>{escape(network_label)}</b></p>"
-            f"<p><b>{escape(net)} Address:</b></p>"
-            f'<p><pre><tg-button type="copy_text" text="{safe_address}">{safe_display_address}</tg-button></pre></p>'
-            "<p>📲 <b>কীভাবে পাঠাবেন:</b><br/>"
-            "১. Address-এর পাশের Copy আইকনে চাপ দিয়ে Address কপি করুন।<br/>"
-            "২. আপনার Wallet/Exchange-এর Send/Withdraw অপশনে যান।<br/>"
-            f"৩. USDT নির্বাচন করে <code>{escape(net)}</code> Network/Chain নির্বাচন করুন।<br/>"
-            "৪. কপি করা সম্পূর্ণ Address টি সঠিকভাবে পেস্ট করুন।<br/>"
-            f"৫. সবকিছু সঠিক থাকলে <b>{escape(str(amt))} USDT</b> পাঠিয়ে দিন।</p>"
-            "<p>⚠️ <b>সতর্কতা:</b><br/>"
-            "• Network fee সম্পূর্ণ আপনার।<br/>"
-            "• কম/বেশি Amount পাঠালে Verification ব্যর্থ হবে।</p>"
-            "<p>পাঠানো শেষ হলে নিচে ✓ Done বাটনে চাপুন।</p>"
-        )
+context.user_data.update({"network": net, "address": info, "step": "await_done"})
+amt = context.user_data.get("amount", "0")
+kb = InlineKeyboardMarkup([
+    [InlineKeyboardButton("✓ Done", style="success", callback_data="done")],
+    [InlineKeyboardButton("✕ Cancel", style="danger", callback_data="cancel")],
+])
+network_label = {"BEP-20": "BSC (BEP-20)", "Polygon": "Polygon PoS", "Plasma": "Plasma Mainnet"}[net]
+full_address = str(info).strip()
+safe_address = escape(full_address, quote=True)
+safe_display_address = safe_address
+rich_html = (
+    f"<p><b>💰 USDT Sell Order</b></p>"
+    f"<p>━━━━━━━━━━━━━━━━━━</p>"
+    f"<p><b>💵 bot's Received Amount:</b> <code>{escape(str(amt))}</code> USDT<br/>"
+    f"<b>🌐 Network:</b> <b>{escape(network_label)}</b><br/>"
+    f"<b>⏰ Time:</b> 15 minutes</p>"
+    f"<p>━━━━━━━━━━━━━━━━━━</p>"
+    f"<p><b>📮 {escape(net)} Address:</b></p>"
+    f'<p><pre><tg-button type="copy_text" text="{safe_address}">{safe_display_address}</tg-button></pre></p>'
+    f"<p>━━━━━━━━━━━━━━━━━━</p>"
+    "<p><b>কীভাবে পাঠাবেন ❓</b><br/>"
+    "<i>১. উপরের Address টি Copy করুন।</i><br/>"
+    "<i>২. আপনার Wallet/Exchange-এর Send/Withdraw-এ যান।</i><br/>"
+    f"<i>৩. USDT সিলেক্ট করে <code>{escape(net)}</code> Network নির্বাচন করুন।</i><br/>"
+    "<i>৪. Copy করা Address টি সঠিকভাবে Paste করুন।</i><br/>"
+    f"<i>৫ ঠিক <b>{escape(str(amt))} USDT</b> পাঠিয়ে দিন।</i></p>"
+    "<p>━━━━━━━━━━━━━━━━━━</p>"
+    "<p>⚠️ <b>সতর্কতা:</b><br/>"
+    "• Network fee সম্পূর্ণ আপনার।<br/>"
+    "• কম/বেশি Amount পাঠালে Verification ব্যর্থ হবে।"
+    "• ভুল Network-এ পাঠালে সম্পূর্ণ দ্বায় ভার আপনার।<br/></p>"
+    "<p>━━━━━━━━━━━━━━━━━━</p>"
+    "<p>পাঠানো শেষ হলে নিচে <b>✓ Done</b> বাটনে চাপুন।</p>"
+)
 
         # Bot API 10.3 Rich Messages support inline copy buttons inside message text.
         # PTB 22.8 does not expose the rich-message parameter in its high-level
