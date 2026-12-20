@@ -2277,34 +2277,56 @@ async def _handle_callback_part1(update, context):
             "<p>━━━━━━━━━━━━━━━━━━</p>"
             "<p>পাঠানো শেষ হলে নিচে <b>✓ Done</b> বাটনে চাপুন।</p>"
         )
-        # Bot API 10.3 Rich Messages support inline copy buttons inside message text.
-        # PTB 22.8 does not expose the rich-message parameter in its high-level
-        # methods, so call the official API through PTB's configured Bot request.
-        rich_payload = {"html": rich_html}
+        # Use standard Telegram message methods for maximum compatibility.
+        # The previous sendRichMessage/editMessageText rich_payload route is not
+        # supported by many Bot API/PTB deployments and could stop the flow here.
+        payment_text = (
+            f"🌐 <b>ⒹⓇ {escape(net)} Network/Chain</b>\\n\\n"
+            f"💵 <b>Amount to Pay:</b> <code>{escape(str(amt))} USDT</code>\\n"
+            f"🌐 <b>Network:</b> <b>{escape(network_label)}</b>\\n\\n"
+            f"📮 <b>{escape(net)} Address:</b>\\n"
+            f"<code>{safe_address}</code>\\n\\n"
+            "📲 <b>কীভাবে পাঠাবেন:</b>\\n"
+            "১. Address কপি করুন।\\n"
+            "২. আপনার Wallet/Exchange-এর Send/Withdraw অপশনে যান।\\n"
+            f"৩. USDT নির্বাচন করে <b>{escape(net)}</b> Network বেছে নিন।\\n"
+            "৪. সম্পূর্ণ Address সঠিকভাবে Paste করুন।\\n"
+            f"৫. ঠিক <b>{escape(str(amt))} USDT</b> পাঠিয়ে দিন।\\n\\n"
+            "⚠️ <b>সতর্কতা:</b>\\n"
+            "• Network fee সম্পূর্ণ আপনার।\\n"
+            "• কম/বেশি Amount পাঠালে Verification ব্যর্থ হবে।\\n"
+            "• ভুল Network-এ পাঠালে অর্থ হারানোর ঝুঁকি রয়েছে।\\n\\n"
+            "পাঠানো শেষ হলে নিচে <b>✓ Done</b> বাটনে চাপুন।"
+        )
         if q.message.photo:
-            await q.message.delete()
-            result = await context.bot._post(
-                "sendRichMessage",
-                data={
-                    "chat_id": q.message.chat_id,
-                    "rich_message": rich_payload,
-                    "reply_markup": kb,
-                },
+            try:
+                await q.message.delete()
+            except Exception:
+                log.debug("Could not delete previous sell prompt", exc_info=True)
+            sent = await context.bot.send_message(
+                chat_id=q.message.chat_id,
+                text=payment_text,
+                parse_mode="HTML",
+                reply_markup=kb,
             )
         else:
-            result = await context.bot._post(
-                "editMessageText",
-                data={
-                    "chat_id": q.message.chat_id,
-                    "message_id": q.message.message_id,
-                    "rich_message": rich_payload,
-                    "reply_markup": kb,
-                },
-            )
+            try:
+                sent = await q.message.edit_text(
+                    text=payment_text,
+                    parse_mode="HTML",
+                    reply_markup=kb,
+                )
+            except Exception:
+                sent = await context.bot.send_message(
+                    chat_id=q.message.chat_id,
+                    text=payment_text,
+                    parse_mode="HTML",
+                    reply_markup=kb,
+                )
 
         context.user_data["active_payment_info"] = {
-            "chat_id": result["chat"]["id"],
-            "message_id": result["message_id"],
+            "chat_id": sent.chat_id,
+            "message_id": sent.message_id,
         }
         return
 
