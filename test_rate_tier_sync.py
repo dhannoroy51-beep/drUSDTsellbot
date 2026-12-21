@@ -58,6 +58,28 @@ class RateTierSyncTests(unittest.TestCase):
         self.assertIn('"setting_key": "raw_rate_text"', block)
         self.assertIn('invalidate_cached_setting("rate_tiers")', block)
 
+    def test_sell_calculation_does_not_fall_back_to_an_unmatched_last_tier(self):
+        source = (ROOT / "utils.py").read_text(encoding="utf-8")
+        block = source[source.index("def calculate_payout("):source.index("def money(")]
+        self.assertIn("raise ValueError", block)
+        self.assertNotIn('rate = Decimal(tiers[-1]["rate"])', block)
+
+    def test_info_and_live_rates_render_calculation_tiers_not_raw_text(self):
+        handlers = (ROOT / "handlers.py").read_text(encoding="utf-8")
+        utils = (ROOT / "utils.py").read_text(encoding="utf-8")
+        info = handlers[handlers.index("async def info_command"):handlers.index("async def cancel_action")]
+        self.assertIn("format_rate_tiers(get_rate_tiers())", info)
+        rates = utils[utils.index("def rates_text("):utils.index("def get_active_payout_methods")]
+        self.assertIn("format_rate_tiers()", rates)
+        self.assertNotIn('get_cached_setting("raw_rate_text")', rates)
+
+    def test_admin_activity_log_has_action_specific_settings_formats(self):
+        source = (ROOT / "handlers.py").read_text(encoding="utf-8")
+        block = source[source.index("async def show_admin_logs"):source.index("async def show_all_withdraw_history")]
+        for action in ("Change Rates", "Change Daily Limit", "Change Refer Percent", "Change Min/Max Limits"):
+            self.assertIn(action, block)
+        self.assertNotIn("Ref ID: <code>#", block)
+
 
 if __name__ == "__main__":
     unittest.main()
