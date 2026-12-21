@@ -58,7 +58,7 @@ FAQ_PAYMENT_PROOF_LINK = "https://t.me/drSellChannel/294"
 # PRIVACY POLICY
 # =====================================
 
-PRIVACY_POLICY_URL = "https://drsell51bot-privacy-and-policy.pages.dev"
+PRIVACY_POLICY_URL = "https://drusdtsellbot-privacy-policy.pages.dev"
 
 # =====================================
 # RECEIVING ADDRESSES (EVM NETWORKS)
