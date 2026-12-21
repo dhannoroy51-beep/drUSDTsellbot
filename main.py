@@ -195,7 +195,7 @@ def main() -> None:
     # Webhook is enabled explicitly by BOT_MODE=webhook on Render.
     # Telegram secret_token cannot contain the colon in a Bot Token, so derive
     # a valid hex secret from BOT_TOKEN; no separate WEBHOOK_SECRET is needed.
-    bot_mode = os.getenv("BOT_MODE", "polling").strip().lower()
+    bot_mode = os.getenv("BOT_MODE", "webhook").strip().lower()
     if bot_mode == "webhook":
         webhook_url = os.getenv("WEBHOOK_URL", "").strip().rstrip("/")
         if not webhook_url.startswith("https://"):
