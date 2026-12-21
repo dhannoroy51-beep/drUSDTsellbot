@@ -88,14 +88,18 @@ for _network, _address in RECEIVING_ADDRESSES.items():
 # PUBLIC RPC & CONFIRMATION
 # =====================================
 
-BSC_RPC_URL = os.getenv("BSC_RPC_URL", "https://bsc-dataseed.bnbchain.org,https://bsc-dataseed-public.bnbchain.org,https://bsc-rpc.publicnode.com,https://bsc-dataseed.nariox.org").strip()
-RPC_MIN_AGREEMENT = max(2, int(os.getenv("RPC_MIN_AGREEMENT", "2")))
+# Exactly one RPC endpoint per network. These values are also read directly by
+# the matching verifier modules. Do not put comma-separated fallback URLs here.
+BSC_RPC_URL = os.getenv("BSC_RPC_URL", "https://bsc-dataseed.bnbchain.org").strip().rstrip("/")
+POLYGON_RPC_URL = os.getenv("POLYGON_RPC_URL", "https://polygon-rpc.com").strip().rstrip("/")
+PLASMA_RPC_URL = os.getenv("PLASMA_RPC_URL", "https://rpc.plasma.to").strip().rstrip("/")
+
+for _rpc_name, _rpc_url in (("BSC_RPC_URL", BSC_RPC_URL), ("POLYGON_RPC_URL", POLYGON_RPC_URL), ("PLASMA_RPC_URL", PLASMA_RPC_URL)):
+    if not _rpc_url or not _rpc_url.startswith(("https://", "http://")) or "," in _rpc_url:
+        raise RuntimeError(f"{_rpc_name} must contain exactly one valid HTTP(S) RPC URL.")
+
 BEP20_MIN_CONFIRMATIONS = max(1, int(os.getenv("BEP20_MIN_CONFIRMATIONS", "12")))
-
-POLYGON_RPC_URL = os.getenv("POLYGON_RPC_URL", "https://polygon-rpc.com,https://polygon-bor-rpc.publicnode.com,https://polygon.drpc.org,https://polygon.llamarpc.com").strip()
 POLYGON_MIN_CONFIRMATIONS = max(1, int(os.getenv("POLYGON_MIN_CONFIRMATIONS", "128")))
-
-PLASMA_RPC_URL = os.getenv("PLASMA_RPC_URL", "https://rpc.plasma.to,https://plasma.drpc.org,https://plasma.api.onfinality.io/public").strip()
 PLASMA_MIN_CONFIRMATIONS = max(1, int(os.getenv("PLASMA_MIN_CONFIRMATIONS", "12")))
 
 # =====================================
