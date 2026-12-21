@@ -39,7 +39,6 @@ from handlers1 import (
     handle_text_or_photo,
     info_command,
     leaderboard_command,
-    run_flask,
     show_admin_all_history,
     show_admin_logs,
     show_admin_withdraw_list,
@@ -194,26 +193,47 @@ def main() -> None:
     log.info("MongoDB connection and indexes are ready")
     application = build_application()
 
-    # Webhook is enabled explicitly by BOT_MODE=webhook on Render.
-    # Telegram secret_token cannot contain the colon in a Bot Token, so derive
-    # a valid hex secret from BOT_TOKEN; no separate WEBHOOK_SECRET is needed.
-    bot_mode = os.getenv("BOT_MODE", "polling").strip().lower()
+    # Render Web Service: webhook mode is the default. Bind to 0.0.0.0:$PORT
+    # so Render can detect the open HTTP port.
+    # Set WEBHOOK_URL to the public HTTPS service URL, e.g.
+    # https://your-service.onrender.com. RENDER_EXTERNAL_URL is a fallback.
+    bot_mode = os.getenv("BOT_MODE", "webhook").strip().lower()
     if bot_mode == "webhook":
-        webhook_url = os.getenv("WEBHOOK_URL", "").strip().rstrip("/")
+        webhook_url = (
+            os.getenv("WEBHOOK_URL", "").strip()
+            or os.getenv("RENDER_EXTERNAL_URL", "").strip()
+        ).rstrip("/")
         if not webhook_url.startswith("https://"):
-            raise RuntimeError("Webhook mode requires WEBHOOK_URL to be a public HTTPS base URL.")
-        port = int(os.getenv("PORT", "10000"))
+            raise RuntimeError(
+                "Webhook mode requires WEBHOOK_URL=https://<your-render-service>.onrender.com "
+                "(or a valid RENDER_EXTERNAL_URL)."
+            )
+
+        try:
+            port = int(os.getenv("PORT", "10000"))
+        except (TypeError, ValueError) as exc:
+            raise RuntimeError("PORT must be a valid integer supplied by Render.") from exc
+        if not 1 <= port <= 65535:
+            raise RuntimeError("PORT must be between 1 and 65535.")
+
+        # Telegram secret_token must be 1-256 chars from [A-Za-z0-9_-].
+        # A SHA-256 hex digest derived from BOT_TOKEN satisfies this contract.
         webhook_secret = hashlib.sha256(
             ("drsellbot-webhook:" + BOT_TOKEN).encode("utf-8")
         ).hexdigest()
-        log.info("Starting in WEBHOOK mode on port %s", port)
+        log.info("Starting in WEBHOOK mode; binding 0.0.0.0:%s", port)
         application.run_webhook(
-            listen="0.0.0.0", port=port, url_path="telegram",
-            webhook_url=f"{webhook_url}/telegram", secret_token=webhook_secret,
-            max_connections=100, allowed_updates=Update.ALL_TYPES,
+            listen="0.0.0.0",
+            port=port,
+            url_path="telegram",
+            webhook_url=f"{webhook_url}/telegram",
+            secret_token=webhook_secret,
+            max_connections=100,
+            allowed_updates=Update.ALL_TYPES,
             drop_pending_updates=False,
         )
     elif bot_mode == "polling":
+        # Explicit fallback for local development only.
         log.info("Starting in POLLING mode")
         application.run_polling(
             allowed_updates=Update.ALL_TYPES,
