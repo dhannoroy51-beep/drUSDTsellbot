@@ -289,11 +289,10 @@ def admin_menu_with_counts(user_id: int, pending_orders, pending_payments, pendi
             [
                 ["🔄 Refresh Dashboard"],
                 [f"💸 Pending Payments ({pending_payments})"],
-                [f"🏧 Withdrawal Requests ({pending_withdraws})"],
-                [f"📢 Broadcast Message", "➕ Adjust User Wallet"],
+                [f"🏧 Withdrawal Requests ({pending_withdraws})", "📢 Broadcast Message"],
                 [f"📦 Sell Order History", "🏧 Withdrawal History"],
-                [f"⚙️ More Settings"],
-                ["👤 User Panel"]
+                [f"👤 User Panel"],
+                ["⚙️ More Settings"]
             ],
             resize_keyboard=True
         )
@@ -304,8 +303,7 @@ def admin_menu_with_counts(user_id: int, pending_orders, pending_payments, pendi
                 [f"💸 Pending Payments ({pending_payments})"],
                 [f"📋 Admin Activity Log"],
                 [f"🏧 Withdrawal Requests ({pending_withdraws})"],
-                [f"📚 Complete Transaction History"],
-                ["👤 User Panel"]
+                [f"📚 Complete Transaction History"]
             ],
             resize_keyboard=True
         )
@@ -317,8 +315,8 @@ def permanent_admin_others_menu():
             ["🛠️ Manage Payment Methods", "⚙️ Set Transaction Limits"],
             ["👥 Manage Administrators", "🏆 Leaderboard Rewards"],
             ["📋 Admin Activity Log", "⭐ Customer Reviews"],
-            ["🔙 Admin Dashboard"],
-            ["👤 User Panel"]
+            ["👤 User Panel"],
+            ["🔙 Admin Dashboard"]
         ],
         resize_keyboard=True
     )
