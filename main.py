@@ -6,6 +6,7 @@ import asyncio
 import logging
 import os
 import time
+import hashlib
 from functools import wraps
 from contextlib import asynccontextmanager
 
@@ -83,6 +84,7 @@ class _UserUpdateLocks:
 
 
 _user_update_locks = _UserUpdateLocks()
+_background_tasks: set[asyncio.Task] = set()
 
 
 def _with_latency_logging(callback, label: str):
@@ -103,26 +105,28 @@ def _with_latency_logging(callback, label: str):
     return wrapped
 
 async def _post_init(application: Application) -> None:
-    """Start the existing background worker."""
-    application.create_task(
-        auto_wallet_transfer_worker(application),
-        name="auto-wallet-transfer-worker",
+    """Start background workers without scheduling them before PTB starts."""
+    workers = (
+        (auto_wallet_transfer_worker, "auto-wallet-transfer-worker"),
+        (financial_outbox_worker, "financial-outbox-worker"),
+        (bep20_auto_verification_worker, "chain-auto-verification-worker"),
+        (rpc_pending_expiry_worker, "rpc-pending-expiry-worker"),
     )
-    application.create_task(
-        financial_outbox_worker(application),
-        name="financial-outbox-worker",
-    )
-    application.create_task(
-        bep20_auto_verification_worker(application),
-        name="chain-auto-verification-worker",
-    )
-    application.create_task(
-        rpc_pending_expiry_worker(application),
-        name="rpc-pending-expiry-worker",
-    )
+    for worker, name in workers:
+        task = asyncio.create_task(worker(application), name=name)
+        _background_tasks.add(task)
+        task.add_done_callback(_background_tasks.discard)
     log.info("Background workers started")
 
 async def _post_shutdown(application: Application) -> None:
+    """Stop background workers cleanly during webhook/polling shutdown."""
+    tasks = tuple(_background_tasks)
+    for task in tasks:
+        if not task.done():
+            task.cancel()
+    if tasks:
+        await asyncio.gather(*tasks, return_exceptions=True)
+    _background_tasks.clear()
     log.info("DR Sell Bot is shutting down")
 
 async def _on_error(update: object, context) -> None:
@@ -188,16 +192,19 @@ def main() -> None:
     log.info("MongoDB connection and indexes are ready")
     application = build_application()
 
-    # Polling is the explicitly selected production mode for this deployment.
-    # WEBHOOK_URL alone must never silently switch the architecture.
+    # Webhook is enabled explicitly by BOT_MODE=webhook on Render.
+    # Telegram secret_token cannot contain the colon in a Bot Token, so derive
+    # a valid hex secret from BOT_TOKEN; no separate WEBHOOK_SECRET is needed.
     bot_mode = os.getenv("BOT_MODE", "polling").strip().lower()
     if bot_mode == "webhook":
         webhook_url = os.getenv("WEBHOOK_URL", "").strip().rstrip("/")
-        webhook_secret = os.getenv("WEBHOOK_SECRET", "").strip()
-        if not webhook_url or not webhook_secret:
-            raise RuntimeError("Webhook mode requires WEBHOOK_URL and WEBHOOK_SECRET.")
+        if not webhook_url.startswith("https://"):
+            raise RuntimeError("Webhook mode requires WEBHOOK_URL to be a public HTTPS base URL.")
         port = int(os.getenv("PORT", "10000"))
-        log.info("Starting in explicitly configured WEBHOOK mode on port %s", port)
+        webhook_secret = hashlib.sha256(
+            ("drsellbot-webhook:" + BOT_TOKEN).encode("utf-8")
+        ).hexdigest()
+        log.info("Starting in WEBHOOK mode on port %s", port)
         application.run_webhook(
             listen="0.0.0.0", port=port, url_path="telegram",
             webhook_url=f"{webhook_url}/telegram", secret_token=webhook_secret,
