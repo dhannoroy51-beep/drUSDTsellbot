@@ -262,21 +262,17 @@ def get_rate_tiers():
     except (ValueError, TypeError, KeyError, ArithmeticError):
         return []
 
+def format_rate_tiers(tiers=None):
+    """Render the exact same normalized tiers used by payout calculations."""
+    tiers = get_rate_tiers() if tiers is None else tiers
+    return "\n".join(
+        f"🔹 <code>${tier['min']} - ${tier['max']}</code> ➔ <i>($1 = ৳{tier['rate']})</i>"
+        for tier in tiers
+    )
+
+
 def rates_text():
-    row = get_cached_setting("raw_rate_text")
-    
-    if row and row.get("setting_value"):
-        return f"📊 <b>Live Exchange Rates</b>\n\n{row['setting_value']}"
-
-    tiers = get_rate_tiers()
-    lines = []
-    for tier in tiers:
-        lo = tier["min"]
-        hi = tier["max"]
-        rate = tier["rate"]
-        lines.append(f"🔹 <code>${lo} - ${hi}</code> ➔ <i>($1 = ৳{rate})</i>")
-
-    return "📊 <b>Live Exchange Rates</b>\n\n" + "\n".join(lines)
+    return "📊 <b>Live Exchange Rates</b>\n\n" + format_rate_tiers()
 
 def get_active_payout_methods():
     row = get_cached_setting("active_payout_methods")
@@ -395,10 +391,8 @@ def calculate_payout(amt: Decimal, payout_method: str = ""):
             rate = Decimal(tier["rate"])
             break
 
-    if rate is None and tiers:
-        rate = Decimal(tiers[-1]["rate"])
-    elif rate is None:
-        rate = Decimal("120")
+    if rate is None:
+        raise ValueError(f"{amt} USDT কোনো Admin-defined rate range-এর মধ্যে নেই।")
 
     raw = (amt * rate).quantize(Decimal("0.01"), rounding=ROUND_DOWN)
     fee = Decimal("0")
